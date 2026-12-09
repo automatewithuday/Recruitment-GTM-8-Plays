@@ -1,0 +1,96 @@
+# hiring-signals
+
+Full walkthrough: [martechs.io/playbooks/hiring-signals](https://martechs.io/playbooks/hiring-signals?utm_source=github&utm_medium=referral&utm_campaign=readme&utm_content=hiring-signals)
+
+Outbound for recruiting and staffing agencies. Eight plays, each built on one moment when
+a company needs help filling a seat: a leader just left, a new VP started, headcount grew
+with no posts, a post went stale, there is no recruiter on staff, a post names a hard
+requirement, your bench is ready, the role is not posted yet.
+
+Every play runs the same four steps: spot the signal, find the person who feels the gap,
+get a verified work email, write an opener that names the signal. Data comes through your
+own [treg](https://treg.dev) account (one login, many providers, priced per call). Nothing
+is sent: the output is a CSV you read, then load into your sending tool.
+
+The play structure follows Michel Lieben's article "How to Get Recruiting Clients With
+Claude Code (8 Plays You Can Copy)".
+
+## Setup, about 10 minutes
+
+1. Install [uv](https://docs.astral.sh/uv/) and [Claude Code](https://claude.com/claude-code)
+   (Claude Code runs the Sonnet steps in plays 6 and 7 and the `/play` commands).
+2. Install and sign in to treg: `pip install treg && treg login`, then `treg topup`. $10 covers
+   a 5-company test of every play.
+3. Clone this repo, then `uv sync`.
+4. `cp campaign.example.json campaign.json` and edit it: your slug, country, the function you
+   place (engineering and sales are filled in), the size bands per play, your openers, your
+   offer lines. Nothing in the code carries a threshold.
+5. Dry run: `uv run hiring-signals play4 campaign.json --budget 0`. It prints the search and
+   the worst-case cost and spends nothing.
+6. First real run: `uv run hiring-signals play4 campaign.json --budget 1 --max 5`, then read
+   `runs/<slug>-p4/plays.csv`.
+
+Or, inside Claude Code: `/play4 5`, `/play1`, `/week mon`. Each command dry-runs, shows the
+estimate, asks before spending over $1, runs, and shows the rows.
+
+## The plays
+
+| Play | Signal | Who you reach | Source on treg | Per 5 companies |
+|---|---|---|---|---|
+| 1 Empty seat | A leader of your function left | The senior leader still there, or the CEO | ContactOut recent job changes, past title | about $0.35 |
+| 2 New boss | A new VP started in the last 3 months | The new VP | ContactOut recent job changes, current title | about $0.20 |
+| 3 Quiet hiring | Headcount up, zero posts | CEO or COO | icypeas growth list, PredictLeads confirms zero openings | $0.50 to $1.50, few hits |
+| 4 Stale opening | Post live past 60 days | Department head | hirebase career-page index | about $0.20 |
+| 5 Missing recruiter | 4+ roles, nobody in talent | Founder | BlitzAPI companies by jobs, people search for recruiter titles | about $0.25 |
+| 6 Real requirement | Post with full description | Hiring manager | hirebase, Sonnet names the core skill | about $0.25 |
+| 7 Talent map | none, the bench | Candidates | treg people search, Sonnet scores | $0.03 to $4 per map |
+| 8 Unposted role | Growing, no post for your candidate's role | Team lead | icypeas growth list, jobs search | about $0.30 |
+
+Costs are what the live tests spent on 10 Dec 2026. Every treg call carries a price ceiling
+and every run a budget cap; a run stops at the cap and keeps what it has.
+
+## Your own list
+
+Any play runs on companies you already have:
+
+```
+uv run hiring-signals play4 campaign.json --budget 1 --companies my-accounts.csv
+```
+
+One domain per line, or a CSV with a `domain` column. The play checks its signal on each
+domain instead of discovering companies, then finds the person and the email.
+
+## What a run produces
+
+`runs/<slug>-p<N>/plays.csv`: play, company, domain, size, industries, signal, signal_date,
+role, evidence_url, contact_name, contact_title, linkedin_url, email, email_verified, opener,
+candidates_ready, flags.
+
+Read the flags before anything goes out: `off_domain` means the email found sits on another
+company's domain; `invalid` failed verification; `no_contact` and `no_email` are misses;
+`budget` means the run stopped at the cap.
+
+Play 7 writes `candidates.csv` with an empty `agreed` column. Fill it in after you speak to
+each person. Only agreed rows count toward "I have N profiles ready this week"; zero agreed
+rows change the offer line to "a shortlist within a week". The email never claims more.
+
+## Weekly routine
+
+- Monday: plays 1 to 3 (`week mon`).
+- Wednesday: plays 4 to 6 (`week wed`).
+- Friday: refresh the talent map, then play 8 (`week fri`).
+
+Companies already in any run's `plays.csv`, or in `runs/suppression.csv` (domain,reason),
+are never pitched twice.
+
+## Compliance
+
+In the US, CAN-SPAM applies to business email: a working opt-out honored within 10 business
+days. In the EU, GDPR Article 21 gives every person the right to opt out, and some countries
+(Germany among them) require consent before marketing email. Check each market before you
+send. Only offer profiles you hold, from people who agreed to be put forward.
+
+## Development
+
+`uv run pytest -q`. Tests run against fakes shaped like the real provider rows; no network.
+Layout and rules for Claude Code are in `CLAUDE.md`.

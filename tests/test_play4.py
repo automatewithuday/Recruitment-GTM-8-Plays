@@ -1,0 +1,107 @@
+from datetime import date
+from pathlib import Path
+
+from hiring_signals import cli, config, runner, spine
+from hiring_signals.budget import Budget
+from hiring_signals.plays import p4_stale_opening as p4
+
+TODAY = date(2026, 12, 9)
+CFG = config.for_play(config.load(Path(__file__).parent.parent / "campaign.example.json"), 4)
+
+
+def job(company, link, posted, lo=51, hi=200, agency=False, industries=("Tech",)):
+    return {"job_title": "Software Engineer", "date_posted": posted, "company_name": company, "company_link": link,
+            "application_link": f"https://jobs.example/{company}", "description": "We need Go.",
+            "company_data": {"size_range": {"min": lo, "max": hi}, "is_recruiting_agency": agency,
+                             "is_3rd_party_agency": False, "industries": list(industries)}}
+
+
+JOBS = [job("Zombie", "zombie.com", "2011-06-06"),                 # kept: old, inside band (days_ago caps server-side)
+        job("Agency", "agency.com", "2026-08-01", agency=True),      # dropped: agency
+        job("Staffer", "staffer.com", "2026-08-01", industries=("Staffing and Recruiting",)),  # dropped: industry out
+        job("Big", "https://www.big.com", "2026-08-01", 10001, None),  # dropped: size
+        job("Acme", "https://www.acme.com/", "2026-08-01"),          # kept, domain normalised
+        job("Acme", "acme.com", "2026-09-01"),                       # dropped: same company
+        job("Fresh", "fresh.com", "2026-11-20"),                      # dropped: under 60 days
+        job("Steampunk", "icims.com", "2026-08-01")]                  # dropped: job-system domain, not the employer
+
+
+def fake_call(tool, params=None, body=None, headers=None):
+    if tool == p4.TOOL and not body.get("company_domain"):
+        return {"jobs": JOBS}, 0.0015 * len(JOBS)
+    if tool == "treg.people.search":
+        if body["company_domain"] == "zombie.com":
+            return {"output": {"people": []}}, 0.0
+        return {"output": {"people": [{"full_name": "Ada Lovelace", "title": body["title"], "linkedin_url": "https://linkedin.com/in/ada"}]}}, 0.0
+    if tool == "treg.people.email.find":
+        return {"output": {"email": "ada@acme.com"}, "_treg": {"verification": {"verdict": "valid"}}}, 0.004
+    if tool == p4.TOOL and body.get("company_domain"):
+        return {"jobs": [job("Acme", "acme.com", "2026-08-15")]}, 0.0015
+    raise AssertionError(tool)
+
+
+def test_pick_filters_and_dedupes():
+    got = p4.pick(JOBS, CFG, TODAY)
+    assert [r["domain"] for r in got] == ["zombie.com", "acme.com"]
+    assert got[1]["days_live"] == 130 and got[1]["signal_date"] == "2026-08-01"
+
+
+def test_end_to_end(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    budget = Budget(1.0)
+    rows = runner.run(p4, CFG, budget, fake_call, TODAY)
+    assert len(rows) == 2
+    acme = next(r for r in rows if r["domain"] == "acme.com")
+    assert acme["email"] == "ada@acme.com" and acme["email_verified"] == "valid"
+    assert acme["opener"] == "Your Software Engineer post has been up for over two months. We can have a shortlist to you within a week."
+    zombie = next(r for r in rows if r["domain"] == "zombie.com")
+    assert zombie["flags"] == "no_contact"
+    assert budget.spent < 0.2
+    csv = (tmp_path / "runs" / "example-us-p4" / "plays.csv").read_text()
+    assert "ada@acme.com" in csv and csv.startswith("play,company,domain")
+
+
+def test_rerun_is_free_and_dedups_across_runs(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    runner.run(p4, CFG, Budget(1.0), fake_call, TODAY)
+    calls = []
+
+    def counting(tool, **kw):
+        calls.append(tool)
+        return fake_call(tool, **kw)
+    runner.run(p4, CFG, Budget(1.0), counting, TODAY)
+    assert calls == []
+    other = {**CFG, "slug": "second"}
+    assert runner.run(p4, other, Budget(1.0), counting, TODAY) == []  # both domains already pitched
+
+
+def test_suppression_list(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    Path("runs").mkdir()
+    Path("runs/suppression.csv").write_text("domain,reason\nacme.com,not interested\n")
+    rows = runner.run(p4, CFG, Budget(1.0), fake_call, TODAY)
+    assert [r["domain"] for r in rows] == ["zombie.com"]
+
+
+def test_own_list_mode(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    Path("mine.txt").write_text("https://www.Acme.com/\n# comment\nfresh.com\n")
+    assert runner.read_companies("mine.txt") == ["acme.com", "fresh.com"]
+    rows = runner.run(p4, {**CFG, "slug": "own"}, Budget(1.0), fake_call, TODAY, companies=["acme.com"])
+    assert rows[0]["role"] == "Software Engineer" and rows[0]["days_live"] == 116
+
+
+def test_opener_counts_only_real_candidates(tmp_path):
+    row = {"role": "Backend Engineer", "candidates_ready": 3}
+    assert "3 profiles" in spine.opener(row, CFG)
+    assert "shortlist" in spine.opener({**row, "candidates_ready": 0}, CFG)
+    cand = tmp_path / "candidates.csv"
+    cand.write_text("name,role,agreed\nA,backend engineer,yes\nB,backend engineer,no\nC,SDR,yes\n")
+    assert runner.candidates_ready({**CFG, "candidates_file": str(cand)}, "Senior Backend Engineer") == 1
+
+
+def test_cli_dry_run(capsys):
+    class A:  # what argparse would give
+        budget, yes, max, companies = 0, True, None, None
+    assert cli.run_one(4, A, config.load("campaign.example.json")) == 0
+    assert "dry run" in capsys.readouterr().out

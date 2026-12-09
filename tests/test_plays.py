@@ -1,0 +1,173 @@
+"""Plays 1, 2, 3, 5, 6, 7, 8 against fakes shaped like the real rows captured on 2026-12-10."""
+from datetime import date
+from pathlib import Path
+
+from hiring_signals import companies, config, contactout, runner
+from hiring_signals.budget import Budget
+from hiring_signals.plays import (p1_empty_seat as p1, p2_new_boss as p2, p3_quiet_hiring as p3,
+                                  p5_missing_recruiter as p5, p6_real_requirement as p6, p7_talent_map as p7,
+                                  p8_unposted_role as p8)
+
+TODAY = date(2026, 12, 10)
+ALL = config.load(Path(__file__).parent.parent / "campaign.example.json")
+
+
+def cfg(n):
+    return config.for_play(ALL, n)
+
+
+CO_PROFILES = {"https://www.linkedin.com/in/charley": {
+    "full_name": "Casey Rivera", "title": "Vice President of Engineering",
+    "company": {"name": "Northwind", "domain": "northwind.example", "size": 201, "industry": "Internet"},
+    "experience": ["Vice President of Engineering at Northwind in 2026 - Present",
+                   "Vice President of Product and Engineering at Harbor Labs in 2024 - 2026",
+                   "Head of Product Engineering at Themis in 2023 - 2024"]},
+    "https://www.linkedin.com/in/promo": {
+    "full_name": "Pat Promo", "title": "CTO", "company": {"name": "SameCo", "domain": "sameco.com", "size": 80},
+    "experience": ["CTO at SameCo in 2026 - Present", "VP Engineering at SameCo in 2022 - 2026"]}}
+
+
+def test_title_synonyms():
+    assert companies.title_matches("Vice President of Engineering", ["VP Engineering"])
+    assert companies.title_matches("Chief Technology Officer", ["CTO"])
+    assert not companies.title_matches("VP Sales", ["VP Engineering"])
+    assert not companies.title_matches("Recruiter", ["Head of Talent"])
+
+
+def test_contactout_parse_strings():
+    p = contactout.parse({"linkedin_url": "https://www.linkedin.com/in/charley", **CO_PROFILES["https://www.linkedin.com/in/charley"]})
+    assert p["contact_name"] == "Casey Rivera" and p["domain"] == "northwind.example" and p["started"] == "2026"
+    assert p["previous"]["company"] == "Harbor Labs" and p["previous"]["end"] == "2026"
+
+
+def fake(tool, params=None, body=None, headers=None):
+    if tool == contactout.TOOL:
+        return {"profiles": CO_PROFILES}, 0.04
+    if tool == "treg.companies.search":
+        return {"output": {"companies": [{"domain": "harborlabs.example"}]}}, 0.0
+    if tool == "treg.people.search":
+        if body.get("q"):
+            return {"output": {"people": [{"name": "Alice A", "title": "Senior Software Engineer", "company": "NinjaOne",
+                                           "title_since": "2024-10-01", "location": "Austin", "profile_url": "https://linkedin.com/in/alice", "summary": "python go"},
+                                          {"name": "Bob B", "title": "Account Executive", "company": "X", "profile_url": "https://linkedin.com/in/bob"}]}}, 0.02
+        if body["title"] in ("Recruiter", "Talent Acquisition"):
+            return ({"output": {"people": [{"full_name": "Rae Recruiter", "title": "Recruiter"}]}} if body["company_domain"] == "staffed.com" else {"output": {"people": []}}), 0.0
+        return {"output": {"people": [{"full_name": "Casey CEO", "title": body["title"], "linkedin_url": "https://linkedin.com/in/casey"}]}}, 0.0
+    if tool == "treg.people.email.find":
+        return {"output": {"email": "x@" + (body.get("domain") or "co.com")}, "_treg": {"verification": {"verdict": "valid"}}}, 0.004
+    if tool == "icypeas.companies.search":
+        return {"leads": [{"name": "CiraSync", "website": "https://www.cirasync.com", "numberOfEmployees": 55, "industry": "IT", "url": "https://linkedin.com/company/cirasync",
+                           "employeeGrowth": [{"timespan": "SIX_MONTHS", "percentage": 38}]},
+                          {"name": "Poster", "website": "poster.com", "numberOfEmployees": 90, "industry": "IT", "employeeGrowth": [{"timespan": "SIX_MONTHS", "percentage": 20}]}]}, 0.0008
+    if tool == "treg.companies.jobs":
+        if body["domain"] == "poster.com":
+            return {"output": {"jobs": [{"job_title": "Backend Engineer", "date_posted": "2026-11-01"}] * 5}}, 0.0075
+        return {"output": {"jobs": []}}, 0.0
+    if tool == "predictleads.companies.job_openings":
+        return {"data": []}, 0.04
+    if tool == "predictleads.companies.news_events":
+        return {"data": [{"attributes": {"job_title": "VP Engineering", "headline": "VP Engineering leaves Acme", "effective_date": "2026-11-01"}}]}, 0.04
+    if tool == "treg.companies.jobs.search":
+        return {"output": {"jobs": [] if body["domain"] == "cirasync.com" else [{"title": "backend engineer"}]}}, 0.0015
+    if tool == "blitzapi.companies.tam-by-jobs":
+        return {"results": [{"company": {"name": "Board", "domain": "board.com", "employees_on_linkedin": 30, "industry": "Software"}, "matched_jobs": 400},
+                            {"company": {"name": "Tiny", "domain": "tiny.com", "employees_on_linkedin": 40, "industry": "Software"}, "matched_jobs": 6},
+                            {"company": {"name": "Staffed", "domain": "staffed.com", "employees_on_linkedin": 60, "industry": "Software"}, "matched_jobs": 9},
+                            {"company": {"name": "Parent", "domain": None}, "matched_jobs": 0}]}, 0.004
+    if tool == "hirebase.jobs.search":
+        return {"jobs": [{"job_title": "Backend Engineer", "date_posted": "2026-11-20", "company_name": "Descr", "company_link": "descr.com",
+                          "application_link": "https://x", "description": "You will own our Go services on Kubernetes.",
+                          "company_data": {"size_range": {"min": 51, "max": 200}, "industries": ["Tech"]}}]}, 0.0015
+    if tool == "companyenrich.companies.workforce":
+        return {"observedEmployeeCount": 120, "history": [{"date": f"2026-{m:02d}-01", "observedEmployeeCount": c} for m, c in [(5, 100), (6, 100), (7, 105), (8, 110), (9, 115), (10, 118), (11, 120)]]}, 0.0098
+    raise AssertionError(tool)
+
+
+def test_play2_person_is_contact(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    rows = runner.run(p2, cfg(2), Budget(2), fake, TODAY)
+    assert [r["domain"] for r in rows] == ["northwind.example", "sameco.com"]
+    assert rows[0]["contact_name"] == "Casey Rivera" and rows[0]["email"] == "x@northwind.example"
+    assert rows[0]["opener"].startswith("Congrats on the new role at Northwind")
+
+
+def test_play1_targets_company_left(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    rows = runner.run(p1, cfg(1), Budget(2), fake, TODAY)
+    assert [r["domain"] for r in rows] == ["harborlabs.example"]  # the promotion at SameCo is dropped
+    assert rows[0]["contact_name"] == "Casey CEO" and "moved on" in rows[0]["opener"]
+    assert p1.check("acme.com", cfg(1), fake, Budget(1), TODAY)["left_title"] == "VP Engineering"
+
+
+def test_play3_quiet_hiring(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    rows = runner.run(p3, cfg(3), Budget(2), fake, TODAY)
+    assert [r["domain"] for r in rows] == ["cirasync.com"] and rows[0]["growth_pct"] == "38"
+    assert "38%" in rows[0]["opener"]
+    assert p3.check("quiet.com", cfg(3), fake, Budget(1), TODAY)["growth_pct"] == "20.0"
+
+
+def test_play5_missing_recruiter(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    rows = runner.run(p5, cfg(5), Budget(2), fake, TODAY)
+    assert [r["domain"] for r in rows] == ["tiny.com"]  # Board posts 400 jobs on 30 people, Staffed has a recruiter, Parent has no domain
+    assert rows[0]["opener"].startswith("6 open roles")
+
+
+def test_play6_skill(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(p6.llm, "skills", lambda descs: ["Go services on Kubernetes" for _ in descs])
+    rows = runner.run(p6, cfg(6), Budget(2), fake, TODAY)
+    assert rows[0]["domain"] == "descr.com" and "Go services on Kubernetes looks like the core" in rows[0]["opener"]
+
+
+def test_import_shortlist_then_candidates_ready(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    Path("shortlist.csv").write_text("tier,full_name,current_title,company,location,linkedin_url,total_years,stack_years,fit_reasoning,ask_on_call\n"
+                                     "Good Fit,Arjun D,Lead GRC Architect,REDE,Pune,https://linkedin.com/in/arjun,12.8,12.6,fits,ask\n"
+                                     "Good Fit,Gopal K,Sr Consultant,Fujitsu,Pune,https://linkedin.com/in/gopal,12.2,12.2,fits,ask\n")
+    assert runner.import_shortlist("shortlist.csv", "ServiceNow GRC Architect", "runs/c/candidates.csv") == 2
+    assert runner.import_shortlist("shortlist.csv", "ServiceNow GRC Architect", "runs/c/candidates.csv") == 0  # idempotent
+    c = {"candidates_file": "runs/c/candidates.csv"}
+    assert runner.candidates_ready(c, "ServiceNow GRC Architect") == 0  # nobody agreed yet: never claimed
+    text = Path("runs/c/candidates.csv").read_text().replace("12.6,Good Fit,fits,\n", "12.6,Good Fit,fits,yes\n")
+    Path("runs/c/candidates.csv").write_text(text)
+    assert runner.candidates_ready(c, "ServiceNow GRC Architect") == 1
+
+
+def test_play7_candidates_csv(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(p7.llm, "score", lambda people, c: [{"score": 9 if "Alice" in p["name"] else 2, "reason": "r", "years_in_role": "2"} for p in people])
+    rows = runner.run(p7, cfg(7), Budget(2), fake, TODAY)  # below the $4 worst case: reservation must shrink, not refuse
+    assert rows[0]["name"] == "Alice A" and rows[0]["score"] == 9
+    text = Path("runs/example-us-p7/candidates.csv").read_text()
+    assert text.startswith("name,title,company") and "agreed" in text.splitlines()[0]
+
+
+def test_play8_skips_pitched_in_find(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    Path("runs/old-p8").mkdir(parents=True)
+    Path("runs/old-p8/plays.csv").write_text("domain\ncirasync.com\n")
+    c = {**cfg(8), "max_companies": 1}
+    assert [r["domain"] for r in runner.run(p8, c, Budget(2), fake, TODAY)] != ["cirasync.com"]
+
+
+def test_play8_unposted_role(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    rows = runner.run(p8, cfg(8), Budget(2), fake, TODAY)
+    assert [r["domain"] for r in rows] == ["cirasync.com"] and rows[0]["role"] == "backend engineer"
+    assert "+38%" in rows[0]["signal"]  # the company's growth, not the threshold
+    assert rows[0]["contact_title"] == "VP Engineering"
+
+
+def test_person_rejects_other_company_and_flags_off_domain_email():
+    from hiring_signals import spine
+
+    def call(tool, params=None, body=None, headers=None):
+        if tool == "treg.people.search":
+            return {"output": {"people": [{"name": "Wrong Co", "title": "VP Engineering", "company": "Cygnvs"},
+                                          {"name": "Right One", "title": "VP Engineering", "company": "CiraSync"}]}}, 0.0
+        return {"output": {"email": "x@other.com"}, "_treg": {"domain_match": False, "verification": {"verdict": "valid"}}}, 0.004
+    who = spine.person("cirasync.com", ["VP Engineering"], call, Budget(1), company="CiraSync")
+    assert who["contact_name"] == "Right One"
+    assert spine.email("cirasync.com", who, call, Budget(1))["email_verified"] == "off_domain"

@@ -1,0 +1,30 @@
+---
+description: Run the week's plays. mon = plays 1 to 3 (before the post exists), wed = 4 to 6 (the post is live), fri = 7 and 8 (the bench).
+---
+
+# The weekly routine
+
+Spread the plays across the week so each signal gets fresh attention.
+
+- Monday: plays 1 to 3, the signals that fire before a job post exists.
+- Wednesday: plays 4 to 6, live and stale posts.
+- Friday: refresh the talent map (play 7), then play 8 for the strongest agreed candidates.
+
+`$ARGUMENTS` is the day: mon, wed or fri. Optional: a company count.
+
+## How to run it
+
+1. Parse `$ARGUMENTS`: a number is the company count (`--max`), a two-letter or full country
+   name goes into campaign.json's `country`/`country_code` only if the user asks to change it,
+   a function name (engineering, sales, ...) must exist under `functions` in campaign.json, and a
+   path ending in .txt or .csv is the agency's own list (`--companies FILE`). Empty arguments
+   mean the defaults in campaign.json.
+2. Dry run first and show the line it prints (the search body and the worst-case cost):
+   `uv run hiring-signals week <day> campaign.json --budget 0 [--max N] [--companies FILE]`
+3. If the worst case is over $1, ask before spending. Then run with `--budget <cap> --yes`.
+4. Read `runs/<slug>-pN/plays.csv` and show the rows as a table: company, signal, contact,
+   title, email, verdict, flags, opener. Call out every row with a flag (`off_domain`,
+   `invalid`, `no_contact`, `no_email`, `budget`): those are read-before-use.
+5. Never send anything. Never claim candidates that are not agreed rows in candidates.csv.
+
+After the run, show one table per play and the total spent.

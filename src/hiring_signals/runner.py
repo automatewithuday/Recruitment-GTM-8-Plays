@@ -1,0 +1,142 @@
+"""One loop for every play: targets -> person -> email -> opener -> plays.csv.
+
+Each stage is cached under runs/<slug>-p<N>/ so a rerun is free. Domains already in
+any runs/*/plays.csv or in the suppression file are skipped. A play module gives
+find() for discovery and check() for one supplied domain; a play with run() (the
+talent map) owns its whole loop.
+"""
+import csv
+import sys
+from datetime import date
+from pathlib import Path
+
+from . import spine
+from .budget import BudgetExceeded
+from .treg import TregError
+from .cache import RunDir
+
+
+def pitched_domains(root: Path = Path("runs"), suppression: str | None = None) -> set[str]:
+    seen = set()
+    for p in list(root.glob("*/plays.csv")) + ([Path(suppression)] if suppression and Path(suppression).exists() else []):
+        with p.open() as f:
+            seen.update((r.get("domain") or "").strip().lower() for r in csv.DictReader(f))
+    seen.discard("")
+    return seen
+
+
+def read_companies(path: str) -> list[str]:
+    """One domain per line, or a CSV with a domain column."""
+    p = Path(path)
+    text = p.read_text()
+    if "," in text.splitlines()[0] and "domain" in text.splitlines()[0].lower():
+        with p.open() as f:
+            return [r["domain"].strip().lower() for r in csv.DictReader(f) if r.get("domain")]
+    return [ln.strip().lower().removeprefix("https://").removeprefix("http://").removeprefix("www.").rstrip("/")
+            for ln in text.splitlines() if ln.strip() and not ln.startswith("#")]
+
+
+CANDIDATE_COLUMNS = ["name", "title", "company", "location", "linkedin_url", "role", "years_in_role", "score", "reason", "agreed"]
+
+
+def import_shortlist(src: str, role: str, dest: str) -> int:
+    """Append a recruiter-pipeline shortlist.csv (tier, full_name, current_title, ...) to a hiring-signals
+    candidates.csv, `agreed` left empty. Rows already there (same LinkedIn URL) are kept as they are."""
+    out = Path(dest)
+    have = list(csv.DictReader(out.open())) if out.exists() else []
+    urls = {(r.get("linkedin_url") or "").strip().lower() for r in have}
+    added = 0
+    with Path(src).open() as f:
+        for r in csv.DictReader(f):
+            url = (r.get("linkedin_url") or "").strip().lower()
+            if not url or url in urls:
+                continue
+            have.append({"name": r.get("full_name", ""), "title": r.get("current_title", ""), "company": r.get("company", ""),
+                         "location": r.get("location", ""), "linkedin_url": r.get("linkedin_url", ""), "role": role,
+                         "years_in_role": r.get("stack_years", ""), "score": r.get("tier", ""), "reason": r.get("fit_reasoning", ""), "agreed": ""})
+            urls.add(url)
+            added += 1
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with out.open("w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=CANDIDATE_COLUMNS, extrasaction="ignore")
+        w.writeheader()
+        w.writerows(have)
+    return added
+
+
+def candidates_ready(cfg: dict, role: str | None) -> int:
+    """Agreed rows in candidates.csv whose role matches. Zero means the offer line changes."""
+    p = Path(cfg.get("candidates_file") or "")
+    if not p.exists():
+        return 0
+    with p.open() as f:
+        rows = [r for r in csv.DictReader(f) if (r.get("agreed") or "").strip().lower() in ("y", "yes", "true", "1")]
+    want = (role or "").lower()
+    return sum(1 for r in rows if (r.get("role") or "").lower() in want or want in (r.get("role") or "").lower() or not want)
+
+
+def run(play, cfg: dict, budget, call, today: date | None = None, companies: list[str] | None = None) -> list[dict]:
+    today = today or date.today()
+    if hasattr(play, "run"):
+        return play.run(cfg, budget, call, today)
+    run_dir = RunDir(f"{cfg['slug']}-p{cfg['play']}")
+    seen = pitched_domains(suppression=cfg.get("suppression_file"))
+    targets = run_dir.read("targets")
+    if targets is None:
+        if companies:
+            targets = []
+            skipped = [d for d in companies if d in seen]
+            if skipped:
+                print(f"skipped {len(skipped)} already pitched or suppressed: {', '.join(skipped[:5])}{'...' if len(skipped) > 5 else ''}")
+            for d in companies:
+                if d in seen:
+                    continue
+                t = play.check(d, cfg, call, budget, today)
+                if t:
+                    targets.append(t)
+                if len(targets) >= cfg["max_companies"]:
+                    break
+        else:
+            targets = [t for t in play.find({**cfg, "skip": seen}, call, budget, today) if t["domain"] not in seen][: cfg["max_companies"]]
+        run_dir.write("targets", targets)
+    rows = run_dir.read("rows") or []
+    done = {r["domain"] for r in rows}
+    for t in targets:
+        if t["domain"] in done:
+            continue
+        row = {"play": cfg["play"], "flags": [], **t}
+        try:
+            if not row.get("contact_name"):
+                ladder = list(t.get("contact_titles") or cfg["contact_titles"])
+                ladder += [x for x in cfg["contact_titles"] + cfg.get("executive_titles", []) if x not in ladder]  # fall back down the general ladder
+                who = spine.person(t["domain"], ladder, call, budget, company=t.get("company"))
+                if who:
+                    row.update(who)
+                else:
+                    row["flags"].append("no_contact")
+            if row.get("contact_name"):
+                row.update(spine.email(t["domain"], row, call, budget))
+                if not row.get("email"):
+                    row["flags"].append("no_email")
+                elif row.get("email_verified") in ("off_domain", "invalid"):
+                    row["flags"].append(row["email_verified"])
+        except TregError as e:
+            row["flags"].append("error")
+            print(f"{t['domain']}: {str(e)[:160]}", file=sys.stderr)
+        except BudgetExceeded:
+            row["flags"].append("budget")
+            rows.append(_finish(row, cfg))
+            run_dir.write("rows", rows)
+            spine.write_csv(run_dir.path / "plays.csv", rows)
+            raise
+        rows.append(_finish(row, cfg))
+        run_dir.write("rows", rows)
+    spine.write_csv(run_dir.path / "plays.csv", rows)
+    return rows
+
+
+def _finish(row: dict, cfg: dict) -> dict:
+    row["candidates_ready"] = candidates_ready(cfg, row.get("role"))
+    row["opener"] = spine.opener(row, cfg)
+    row["flags"] = ";".join(row["flags"])
+    return row

@@ -1,0 +1,8 @@
+.env
+runs/
+runs_archive/
+__pycache__/
+.venv/
+.DS_Store
+
+campaign.json

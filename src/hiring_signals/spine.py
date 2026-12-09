@@ -1,0 +1,80 @@
+"""Steps 2 to 4 shared by every play: the person who feels the gap, a verified
+email, an opener that names the signal, and the CSV."""
+import csv
+from pathlib import Path
+
+from . import companies
+
+PERSON_CAP = 0.02   # USD ceiling per people.search call; free tiers usually answer first
+EMAIL_CAP = 0.05    # USD ceiling per email find, verification included
+
+COLUMNS = ["play", "company", "domain", "size", "industries", "signal", "signal_date", "role", "evidence_url",
+           "contact_name", "contact_title", "linkedin_url", "email", "email_verified",
+           "opener", "candidates_ready", "flags"]
+
+
+def _first(p: dict, *keys):
+    for k in keys:
+        if p.get(k):
+            return p[k]
+    return None
+
+
+def _same_company(row: dict, domain: str, company: str | None) -> bool:
+    """A row that names its employer must name ours; a row that names none is trusted."""
+    got = str(_first(row, "company", "company_name", "organization", "employer") or "").lower()
+    if not got:
+        return True
+    want = (company or "").lower()
+    stem = domain.split(".")[0]
+    return stem in got.replace(" ", "") or bool(want) and any(w in got for w in want.split()[:2] if len(w) > 2)
+
+
+def person(domain: str, titles: list[str], call, budget, company: str | None = None) -> dict | None:
+    """First hit down the title preference list whose title and employer both match. Each call capped at PERSON_CAP."""
+    for t in titles:
+        budget.add(PERSON_CAP)
+        data, usd = call("treg.people.search", body={"company_domain": domain, "title": t, "limit": 3},
+                         headers={"X-Treg-Route-Max-Cost": PERSON_CAP})
+        budget.spent -= PERSON_CAP - usd  # settle the reservation to what was charged
+        for p in (data.get("output") or {}).get("people") or []:
+            name = _first(p, "full_name", "name")
+            title = _first(p, "title", "job_title", "headline") or ""
+            if name and companies.title_matches(title, [t]) and not companies.title_excluded(title) and _same_company(p, domain, company):
+                return {"contact_name": name, "contact_title": title,
+                        "linkedin_url": _first(p, "linkedin_url", "linkedin", "profile_url")}
+    return None
+
+
+def email(domain: str, who: dict, call, budget) -> dict:
+    budget.add(EMAIL_CAP)
+    body = {"linkedin_url": who["linkedin_url"]} if who.get("linkedin_url") else {"domain": domain, "full_name": who["contact_name"]}
+    body.setdefault("domain", domain)
+    data, usd = call("treg.people.email.find", body=body,
+                     headers={"X-Treg-Route-Max-Cost": EMAIL_CAP, "X-Treg-Route-Verify": "true", "X-Treg-Route-Domain-Match": "strict"})
+    budget.spent -= EMAIL_CAP - usd
+    out = data.get("output") or {}
+    tr = data.get("_treg") or {}
+    ver = tr.get("verification") or {}
+    verdict = ver.get("verdict") or ("provider" if out.get("verified") else "")
+    if out.get("email") and tr.get("domain_match") is False:
+        verdict = "off_domain"  # the finder's best answer sits on another company's domain: read before sending
+    return {"email": out.get("email"), "email_verified": verdict}
+
+
+class _Blank(dict):
+    def __missing__(self, k):
+        return ""
+
+
+def opener(row: dict, cfg: dict) -> str:
+    n = int(row.get("candidates_ready") or 0)
+    offer = cfg["offer_with_candidates"].format(n=n) if n > 0 else cfg["offer_without"]
+    return cfg["opener"].format_map(_Blank({**row, "offer": offer}))
+
+
+def write_csv(path: Path, rows: list[dict]) -> None:
+    with path.open("w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=COLUMNS, extrasaction="ignore")
+        w.writeheader()
+        w.writerows(rows)

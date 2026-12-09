@@ -1,0 +1,128 @@
+"""Shared company helpers: domain hygiene, one company's jobs, growth lists."""
+from urllib.parse import urlparse
+
+# job systems that hirebase sometimes reports as the employer's domain
+ATS_DOMAINS = {"icims.com", "greenhouse.io", "lever.co", "ashbyhq.com", "workable.com", "smartrecruiters.com",
+               "myworkdayjobs.com", "jobvite.com", "bamboohr.com", "breezy.hr", "applytojob.com", "recruitee.com",
+               "paylocity.com", "adp.com", "ultipro.com", "successfactors.com", "taleo.net", "manatal.com",
+               "linkedin.com", "indeed.com", "glassdoor.com"}
+
+JOBS_CAP = 0.045  # USD ceiling for one treg.companies.jobs call: free boards, hirebase, then PredictLeads
+
+
+def domain(link: str | None) -> str:
+    link = (link or "").strip().lower()
+    host = urlparse(link if "://" in link else f"//{link}").netloc or link
+    return host.removeprefix("www.").strip("/")
+
+
+def is_ats(d: str) -> bool:
+    return d in ATS_DOMAINS or any(d.endswith("." + a) for a in ATS_DOMAINS)
+
+
+def industry_out(industries: list[str], cfg: dict) -> bool:
+    outs = [o.lower() for o in cfg.get("industries_out") or []]
+    return any(o in (i or "").lower() for i in industries for o in outs)
+
+
+_SYN = [("vice president", "vp"), ("chief technology officer", "cto"), ("chief revenue officer", "cro"),
+        ("chief executive officer", "ceo"), ("chief operating officer", "coo"), ("&", "and"), (",", " "), ("-", " ")]
+
+
+def norm_title(title: str | None) -> str:
+    t = (title or "").lower()
+    for a, b in _SYN:
+        t = t.replace(a, b)
+    return " ".join(w for w in t.split() if w != "of")
+
+
+EXCLUDE_WORDS = ("fractional", "interim", "former", "advisor", "adviser", "retired", "ex ", "field cto", "assistant")
+
+
+def title_excluded(title: str | None) -> bool:
+    t = " " + (title or "").lower() + " "
+    return any(w in t for w in EXCLUDE_WORDS)
+
+
+def title_matches(title: str | None, wanted: list[str]) -> bool:
+    t = norm_title(title)
+    return any(all(w in t.split() for w in norm_title(want).split()) for want in wanted)
+
+
+def _job_row(j: dict) -> dict:
+    """Flatten a provider-native job row (hirebase, ATS boards, PredictLeads) to title/posted/url/description."""
+    a = j.get("attributes") or {}
+    return {"title": j.get("job_title") or j.get("title") or j.get("text") or a.get("title"),
+            "posted": (j.get("date_posted") or j.get("first_ingested") or j.get("updated_at") or j.get("publishedAt")
+                       or a.get("first_seen_at") or (str(j.get("createdAt"))[:10] if j.get("createdAt") else None) or "")[:10] or None,
+            "url": j.get("application_link") or j.get("absolute_url") or j.get("hostedUrl") or j.get("jobUrl") or a.get("url"),
+            "description": j.get("description") or j.get("content") or j.get("descriptionPlain") or a.get("description") or "",
+            "company": j.get("company_name") or (j.get("company_data") or {}).get("name")}
+
+
+def jobs(domain_: str, cfg: dict, call, budget, limit: int = 50) -> list[dict]:
+    """One company's open postings through the routed endpoint, flattened. Misses are []."""
+    budget.add(JOBS_CAP)
+    data, usd = call("treg.companies.jobs", body={"domain": domain_, "limit": limit},
+                     headers={"X-Treg-Route-Max-Cost": JOBS_CAP})
+    budget.spent -= JOBS_CAP - usd
+    return [_job_row(j) for j in (data.get("output") or {}).get("jobs") or []]
+
+
+def has_posting_for(domain_: str, title: str, cfg: dict, call, budget) -> bool:
+    budget.add(JOBS_CAP)
+    data, usd = call("treg.companies.jobs.search", body={"domain": domain_, "title": title, "limit": 5},
+                     headers={"X-Treg-Route-Max-Cost": JOBS_CAP})
+    budget.spent -= JOBS_CAP - usd
+    return bool((data.get("output") or {}).get("jobs"))
+
+
+GROWTH_ROW_USD = 0.00038
+
+
+def growth_list(cfg: dict, call, budget, size: int = 100) -> list[dict]:
+    """Companies in the size band that grew headcount, from icypeas ($0.00038 a row)."""
+    lo, hi = cfg["employees"]
+    q = {"headcount": {">": lo - 1, "<": hi + 1},
+         "headcountGrowth": {"min": cfg["growth_pct"], "timespan": f"{cfg.get('growth_months', 6)}months"},
+         "location": {"include": [cfg["country"]]},
+         "type": {"exclude": ["Government Agency", "Nonprofit", "Educational", "Self-Employed", "Self-Owned"]}}
+    if cfg.get("industry_include"):
+        q["industry"] = {"include": cfg["industry_include"]}
+    if cfg.get("industries_out"):
+        q.setdefault("industry", {})["exclude"] = cfg["industries_out"]
+    budget.add(size * GROWTH_ROW_USD)
+    data, _ = call("icypeas.companies.search", body={"query": q, "pagination": {"size": size}})
+    out = []
+    for c in data.get("leads") or []:
+        d = domain(c.get("website"))
+        if not d or is_ats(d):
+            continue
+        span = {6: "SIX_MONTHS", 12: "YEAR", 24: "TWO_YEAR"}.get(cfg.get("growth_months", 6), "SIX_MONTHS")
+        growth = next((g.get("percentage") for g in c.get("employeeGrowth") or [] if isinstance(g, dict) and g.get("timespan") == span), None)
+        out.append({"company": c.get("name"), "domain": d, "size": str(c.get("numberOfEmployees") or ""),
+                    "industries": c.get("industry") or "", "linkedin_url": c.get("url"), "growth": growth})
+    return out
+
+
+def workforce(domain_: str, call, budget) -> dict | None:
+    """Headcount history by department for one domain ($0.0098). None on a miss."""
+    budget.add(0.0098)
+    try:
+        data, usd = call("companyenrich.companies.workforce", params={"domain": domain_})
+    except Exception:
+        budget.spent -= 0.0098
+        return None
+    budget.spent -= 0.0098 - usd
+    return data if data.get("history") else None
+
+
+def growth_pct(wf: dict, months: int = 6) -> float | None:
+    hist = sorted(wf.get("history") or [], key=lambda h: h["date"])
+    if len(hist) < 2:
+        return None
+    now, then = hist[-1], hist[max(0, len(hist) - 1 - months)]
+    a, b = now.get("observedEmployeeCount"), then.get("observedEmployeeCount")
+    if not a or not b:
+        return None
+    return round((a - b) / b * 100, 1)
