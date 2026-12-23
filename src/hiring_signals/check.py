@@ -51,6 +51,7 @@ def run(config_path: str = "campaign.json") -> int:
     try:
         cfg = config.load(config_path)
         line(True, f"{config_path} · slug {cfg['slug']} · function {cfg['function']} · plays {', '.join(sorted(cfg['plays'], key=int))}")
+        line(True, f"icp · {config.icp_line(cfg)} · captured {cfg['icp'].get('captured') or '?'}")
     except (SystemExit, FileNotFoundError, json.JSONDecodeError) as e:
-        line(False, f"{config_path}: {e}", "cp campaign.example.json campaign.json, then edit it")
+        line(False, f"{config_path}: {e}", "cp campaign.example.json campaign.json, then /setup")
     return 0 if ok else 1

@@ -8,10 +8,11 @@ from pathlib import Path
 
 PROMPTS = Path(__file__).parent / "prompts"
 BATCH = 5
+MODEL = "sonnet"  # the only model these steps run; no Haiku
 
 
 def ask(prompt: str) -> str:
-    r = subprocess.run(["claude", "-p", "--model", "sonnet", "--output-format", "text"],
+    r = subprocess.run(["claude", "-p", "--model", MODEL, "--output-format", "text"],
                        input=prompt, capture_output=True, text=True, timeout=180)
     if r.returncode != 0:
         raise RuntimeError(f"claude -p failed: {r.stderr.strip()[:300]}")

@@ -31,11 +31,12 @@ Claude Code (8 Plays You Can Copy)".
    [github.com/automatewithuday/Recruitment-GTM-8-Plays](https://github.com/automatewithuday/Recruitment-GTM-8-Plays)
    (or `git clone https://github.com/automatewithuday/Recruitment-GTM-8-Plays.git`), then
    `uv sync` in your copy.
-4. `cp campaign.example.json campaign.json` and edit it: your slug, country, the function you
-   place (engineering and sales are filled in), the size bands per play, your openers, your
-   offer lines. Nothing in the code carries a threshold.
+4. In Claude Code, `/setup`: a ten-question interview (who you place, for whom, sizes, geos,
+   exclusions, titles, proof points, offer lines) that writes `campaign.json`, including its
+   `icp` block. Or `cp campaign.example.json campaign.json` and edit it by hand. Nothing in
+   the code carries a threshold; no play runs without the `icp` block.
 5. `uv run hiring-signals check`: confirms the treg CLI, your sign-in and balance, Claude Code,
-   and campaign.json. Free.
+   campaign.json and its ICP. Free.
 6. Dry run: `uv run hiring-signals play4 campaign.json --budget 0`. It prints the search and
    the worst-case cost and spends nothing.
 7. First real run: `uv run hiring-signals play4 campaign.json --budget 1 --max 5`, then read

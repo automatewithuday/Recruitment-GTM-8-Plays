@@ -3,6 +3,14 @@
   "function": "engineering",
   "country": "United States",
   "country_code": "US",
+  "icp": {
+    "who_we_place": "senior backend and platform engineers",
+    "for_whom": "US B2B software companies, 50 to 1000 people, engineering-led",
+    "sizes": "50-1000 (play 3: 50-300, play 5: 10-100, play 8: 50-500)",
+    "geos": "United States",
+    "excluded": "staffing agencies, recruiting firms, HR services",
+    "captured": "2026-12-23"
+  },
   "industries_out": ["Staffing", "Recruiting", "Human Resources Services"],
   "employees": [50, 1000],
   "max_companies": 5,
