@@ -18,9 +18,12 @@ its own treg account and its own campaign.json.
   discount; on 5 never-seen domains the first pass was Pro $0.037 vs Flash $0.011). Plays moved
   to Flash+verify the same day.
 - Play 4 live 2026-12-23: 5 companies, $0.351, 4 valid emails, 1 `off_domain`.
-- Play 1 rebuilt 2026-12-23 against Michel Lieben's article: ContactOut plus the PredictLeads
-  `leaves` market feed (country, size, `leaves_within_days`), executives first under
-  `ceo_under_employees`, phone on valid rows when `phones_on_best`. Not yet run live.
+- Play 1 rebuilt 2026-12-23 as our own departure detector (`watch.py`): icypeas builds a
+  watchlist of 1,000 growing ICP companies ($0.38), `apollo.people.search` snapshots their
+  leaders weekly at $0, the diff of two snapshots names where a leader disappeared, and
+  `apollo.people.enrich` ($0.026) confirms each one and gives the name. ContactOut and the
+  PredictLeads feed were dropped from discovery after a live probe (year-level dates, 1 usable
+  row in 5). Executives first under `ceo_under_employees`; phone on valid rows when `phones_on_best`.
 - Fallback catalogs checked 2026-12-23: Signalbase is on none of treg, Monid or Deepline.
   Deepline has Crunchbase / Intellizence executive-change search (own key only) and FullEnrich
   (0.35-4.9 credits a result); treg's `people.phone.find` does the same waterfall for ~$0.02.
@@ -43,7 +46,9 @@ shortlist, mark `agreed`.
 
 ```
 uv run hiring-signals check [campaign.json]                             # treg CLI, sign-in, balance, claude, config, icp; free
-uv run hiring-signals play1 campaign.json --budget 1 --max 5            # empty seat
+uv run hiring-signals watch build campaign.json --budget 1             # play 1 watchlist: 1,000 growing ICP companies, about $0.38, monthly
+uv run hiring-signals watch snapshot campaign.json --budget 0          # this week's leaders at those companies, Apollo, $0 (week mon does it)
+uv run hiring-signals play1 campaign.json --budget 1 --max 5            # empty seat: diff of the two newest snapshots
 uv run hiring-signals play2 campaign.json --budget 1 --max 5            # new boss, new team
 uv run hiring-signals play3 campaign.json --budget 2 --max 5            # quiet hiring
 uv run hiring-signals play4 campaign.json --budget 1 --max 5            # stale opening
@@ -99,8 +104,9 @@ src/hiring_signals/
   runner.py     targets -> person -> email -> opener -> csv, dated cache, dedup, suppression
   spine.py      person(), email(), opener(), write_csv()  (steps 2 to 4 of every play)
   routes.py     the Pro vs Flash benchmark on a list of domains
+  watch.py      play 1's detector: watchlist (icypeas), weekly leader snapshot (Apollo, $0), departures(), confirm()
   companies.py  domain hygiene, title matching, jobs per domain, growth list, workforce
-  contactout.py ContactOut rows (plays 1 and 2)
+  contactout.py ContactOut rows (play 2)
   llm.py        Sonnet through `claude -p`, batches of 5 (plays 6 and 7)
   config.py     campaign.json + config/icp.yaml loader; for_play() flattens for one play; provider() one provider's filters
   plays/        p1_empty_seat ... p8_unposted_role: NAME, HELP, estimate, describe, find, check

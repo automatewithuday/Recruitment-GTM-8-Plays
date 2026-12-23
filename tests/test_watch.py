@@ -1,0 +1,106 @@
+"""The departure detector: watchlist build, Apollo snapshot, the diff and the confirm step, all on fakes."""
+from datetime import date
+from pathlib import Path
+
+from hiring_signals import config, runner, watch
+from hiring_signals.budget import Budget
+from hiring_signals.plays import p1_empty_seat as p1
+
+TODAY = date(2026, 12, 23)
+CFG = config.for_play(config.load(Path(__file__).parent.parent / "campaign.example.json"), 1)
+
+
+def lead(name, site, n=120, growth=22):
+    return {"name": name, "website": site, "numberOfEmployees": n, "industry": "Software Development", "url": f"https://linkedin.com/company/{name.lower()}",
+            "employeeGrowth": [{"timespan": "SIX_MONTHS", "percentage": growth}]}
+
+
+def person(pid, first, title, org, refreshed="2026-12-20"):
+    return {"id": pid, "first_name": first, "last_name_obfuscated": "X***x", "title": title, "organization": {"name": org}, "last_refreshed_at": refreshed}
+
+
+def fake(tool, params=None, body=None, headers=None, method=None):
+    if tool == "icypeas.companies.search":
+        if (body.get("pagination") or {}).get("token"):
+            return {"leads": [lead("Gamma", "gamma.com"), lead("Suppressed", "nope.com")], "pagination": {"token": None}}, 0.0008
+        return {"leads": [lead("Acme", "https://www.acme.com"), lead("Beta Labs, Inc.", "betalabs.com"), lead("Dup", "acme.com"), lead("Board", "greenhouse.io")],
+                "pagination": {"token": "t2"}}, 0.0015
+    if tool == watch.APOLLO_SEARCH:
+        assert body["q_organization_domains_list"] and body["person_titles"] == CFG["leader_titles"] and body["person_seniorities"]
+        return {"total_entries": 4, "people": [person("a1", "Ann", "VP of Engineering", "Acme"), person("a2", "Al", "CTO", "Acme"),
+                                                person("b1", "Bo", "Head of Legal Engineering", "Beta Labs Inc"),  # loose match: dropped
+                                                person("b2", "Bea", "Chief Technology Officer", "Beta Labs"),
+                                                person("z1", "Zed", "CTO", "Unknown Co")]}, 0.0
+    if tool == watch.APOLLO_ENRICH:
+        assert method == "POST"
+        still = {"a2": "acme.com"}
+        if params["id"] in still:
+            return {"person": {"name": "Al Still", "organization": {"primary_domain": still[params["id"]]}}}, 0.026
+        return {"person": {"name": "Bea Gone", "linkedin_url": "https://linkedin.com/in/bea", "title": "CTO", "organization": {"name": "NewCo", "primary_domain": "newco.com"}}}, 0.026
+    if tool.startswith("treg.people.search"):
+        return {"output": {"people": [{"full_name": "Casey", "title": body["title"], "linkedin_url": "https://linkedin.com/in/casey"}]}}, 0.0
+    if tool.startswith("treg.people.email.find"):
+        return {"output": {"email": "casey@" + body["domain"]}, "_treg": {"verification": {"verdict": "valid"}}}, 0.004
+    raise AssertionError(tool)
+
+
+def test_build_pages_dedups_and_skips(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    Path("runs").mkdir()
+    Path("runs/suppression.csv").write_text("domain,reason\nnope.com,asked\n")
+    rows = watch.build({**CFG, "watch_companies": 3}, fake, Budget(1))
+    assert [r["domain"] for r in rows] == ["acme.com", "betalabs.com", "gamma.com"]  # dup and job board dropped, suppressed skipped, capped at 3
+    assert rows[0]["growth"] == 22 and watch.companies_path().exists()
+
+
+def test_snapshot_filters_titles_and_maps_names(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    watch.build({**CFG, "watch_companies": 3}, fake, Budget(1))
+    rows = watch.snapshot(CFG, fake, Budget(1), TODAY)
+    assert [r["apollo_id"] for r in rows] == ["a1", "a2", "b2", "z1"]
+    assert {r["apollo_id"]: r["domain"] for r in rows} == {"a1": "acme.com", "a2": "acme.com", "b2": "betalabs.com", "z1": ""}  # "Beta Labs" ~ "Beta Labs, Inc."
+    assert watch.leaders_path(TODAY).exists()
+    assert watch.snapshot(CFG, lambda *a, **k: (_ for _ in ()).throw(AssertionError("no call")), Budget(1), TODAY) == rows  # same day: read, not retaken
+
+
+def test_departures_rules():
+    prev = [{"apollo_id": "a1", "title": "VP Engineering", "company": "Acme", "domain": "acme.com"},
+            {"apollo_id": "a2", "title": "CTO", "company": "Acme", "domain": "acme.com"},
+            {"apollo_id": "b1", "title": "CTO", "company": "Beta", "domain": "beta.com"},
+            {"apollo_id": "g1", "title": "CTO", "company": "Gamma", "domain": "gamma.com"},
+            {"apollo_id": "g2", "title": "VP Engineering", "company": "Gamma", "domain": "gamma.com"},
+            {"apollo_id": "d1", "title": "CTO", "company": "Delta", "domain": "delta.com"},
+            {"apollo_id": "d1", "title": "CTO", "company": "Delta", "domain": "delta.com"},   # Apollo repeated him: still one person
+            {"apollo_id": "u1", "title": "CTO", "company": "Unmapped", "domain": ""}]
+    cur = [{"apollo_id": "a1", "title": "VP Engineering", "company": "Acme", "domain": "acme.com"},   # a2 gone, Acme still indexed: departure
+           {"apollo_id": "b1", "title": "CTO", "company": "Other Co", "domain": ""}]                   # b1 moved: departure from Beta
+    # g1, g2 both gone: Gamma dropped by the index, unknown. d1 alone (listed twice) and gone: candidate. u1 has no domain: ignored.
+    got = {d["domain"]: d for d in watch.departures(prev, cur)}
+    assert set(got) == {"acme.com", "beta.com", "delta.com"}
+    assert got["acme.com"]["apollo_id"] == "a2" and got["beta.com"]["moved_to"] == "Other Co"
+
+
+def test_play1_diffs_confirms_and_pitches(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    watch.build({**CFG, "watch_companies": 3}, fake, Budget(1))
+    prev = [{"apollo_id": "a1", "first_name": "Ann", "title": "VP of Engineering", "company": "Acme", "domain": "acme.com", "last_refreshed_at": ""},
+            {"apollo_id": "a2", "first_name": "Al", "title": "CTO", "company": "Acme", "domain": "acme.com", "last_refreshed_at": ""},
+            {"apollo_id": "b2", "first_name": "Bea", "title": "Chief Technology Officer", "company": "Beta Labs", "domain": "betalabs.com", "last_refreshed_at": ""}]
+    watch._write(watch.leaders_path(date(2026, 12, 16)), prev, watch.LEADER_COLUMNS)
+    watch.snapshot(CFG, fake, Budget(1), TODAY)  # today's snapshot: a1, a2 at Acme, b2 at Beta Labs -> only... nobody left
+    assert p1.find({**CFG, "skip": set()}, fake, Budget(1), TODAY) == []
+    cur = [r for r in watch.read_csv(watch.leaders_path(TODAY)) if r["apollo_id"] not in ("a2", "b2")]  # a2 and b2 vanish
+    watch._write(watch.leaders_path(TODAY), cur, watch.LEADER_COLUMNS)
+    budget = Budget(1)
+    rows = runner.run(p1, CFG, budget, fake, TODAY)
+    # a2 confirmed still at Acme (dropped); b2 confirmed gone to NewCo (pitched). Beta Labs has 120 people: leaders first.
+    assert [r["domain"] for r in rows] == ["betalabs.com"]
+    assert "Chief Technology Officer (Bea Gone) left between 2026-12-16 and 2026-12-23, now at NewCo" == rows[0]["signal"]
+    assert rows[0]["contact_title"] == CFG["leader_titles"][0] and rows[0]["email"] == "casey@betalabs.com" and rows[0]["size"] == "120"
+    assert "moved on" in rows[0]["opener"] and abs(budget.spent - (2 * 0.026 + 0.004)) < 1e-9
+
+
+def test_play1_needs_two_snapshots(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    assert p1.find(CFG, fake, Budget(1), TODAY) == []
+    assert "needs two" in capsys.readouterr().err

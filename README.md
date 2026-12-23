@@ -54,7 +54,7 @@ estimate, asks before spending over $1, runs, and shows the rows.
 
 | Play | Signal | Who you reach | Source on treg | Per 5 companies |
 |---|---|---|---|---|
-| 1 Empty seat | A leader of your function left | The senior leader still there, or the CEO under 50 people | ContactOut recent job changes by past title, then PredictLeads "leaves" news feed | $0.35 to $1.50 |
+| 1 Empty seat | A leader of your function left a watched company this week | The senior leader still there, or the CEO under 50 people | Our own detector: weekly $0 Apollo snapshot of leaders at 1,000 growing ICP companies, diffed; each departure confirmed for $0.026 | about $0.30 |
 | 2 New boss | A new VP started in the last 3 months | The new VP | ContactOut recent job changes, current title | about $0.20 |
 | 3 Quiet hiring | Headcount up, zero posts | CEO or COO | icypeas growth list, PredictLeads confirms zero openings | $0.50 to $1.50, few hits |
 | 4 Stale opening | Post live past 60 days | Department head | hirebase career-page index | about $0.35 |
@@ -101,7 +101,10 @@ rows change the offer line to "a shortlist within a week". The email never claim
 
 ## Weekly routine
 
-- Monday: plays 1 to 3 (`week mon`).
+- Monday: plays 1 to 3 (`week mon`). It first takes the week's leader snapshot
+  (`watch snapshot`, $0); play 1 diffs it against last Monday's. Before the first Monday, build
+  the watchlist once: `uv run hiring-signals watch build campaign.json --budget 1` (1,000 growing
+  ICP companies from icypeas, about $0.38; refresh monthly). The first Monday is a baseline only.
 - Wednesday: plays 4 to 6 (`week wed`).
 - Friday: refresh the talent map, then play 8 (`week fri`).
 

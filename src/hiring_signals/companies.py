@@ -43,8 +43,11 @@ def title_excluded(title: str | None) -> bool:
 
 
 def title_matches(title: str | None, wanted: list[str]) -> bool:
-    t = norm_title(title)
-    return any(all(w in t.split() for w in norm_title(want).split()) for want in wanted)
+    """The wanted title appears as a contiguous phrase after normalisation: "VP, Engineering & Product" and
+    "Vice President of Engineering" match "VP Engineering"; "VP Data Engineering" and "Head of Legal Engineering"
+    do not (word-subset matching let both through on 2026-12-23)."""
+    t = f" {norm_title(title)} "
+    return any(f" {norm_title(want)} " in t for want in wanted if norm_title(want))
 
 
 def _job_row(j: dict) -> dict:
@@ -91,11 +94,15 @@ def growth_list(cfg: dict, call, budget, size: int = 100) -> list[dict]:
         d = domain(c.get("website"))
         if not d or is_ats(d):
             continue
-        span = {6: "SIX_MONTHS", 12: "YEAR", 24: "TWO_YEAR"}.get(cfg.get("growth_months", 6), "SIX_MONTHS")
-        growth = next((g.get("percentage") for g in c.get("employeeGrowth") or [] if isinstance(g, dict) and g.get("timespan") == span), None)
         out.append({"company": c.get("name"), "domain": d, "size": str(c.get("numberOfEmployees") or ""),
-                    "industries": c.get("industry") or "", "linkedin_url": c.get("url"), "growth": growth})
+                    "industries": c.get("industry") or "", "linkedin_url": c.get("url"), "growth": growth_of(c, cfg.get("growth_months", 6))})
     return out
+
+
+def growth_of(c: dict, months: int = 6):
+    """An icypeas lead's headcount growth percentage over the span, or None."""
+    span = {6: "SIX_MONTHS", 12: "YEAR", 24: "TWO_YEAR"}.get(months, "SIX_MONTHS")
+    return next((g.get("percentage") for g in c.get("employeeGrowth") or [] if isinstance(g, dict) and g.get("timespan") == span), None)
 
 
 def workforce(domain_: str, call, budget) -> dict | None:

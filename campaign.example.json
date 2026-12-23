@@ -86,7 +86,8 @@
   },
   "plays": {
     "1": {
-      "leaves_within_days": 30,
+      "watch_companies": 1000,
+      "watch_growth_pct": 5,
       "ceo_under_employees": 50
     },
     "2": {},

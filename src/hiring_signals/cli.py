@@ -2,6 +2,7 @@
 hiring-signals talent-map  (= play7)      hiring-signals week mon|wed|fri campaign.json --budget N
 hiring-signals import-shortlist shortlist.csv --role "ServiceNow GRC Architect" --into runs/<slug>/candidates.csv
 hiring-signals check [campaign.json]      treg CLI, sign-in, balance, claude, config: free
+hiring-signals watch build|snapshot campaign.json --budget N   play 1's watchlist (icypeas) and weekly leader snapshot (Apollo, $0)
 
 --budget 0 is a dry run: prints what the play would search and the worst-case cost,
 spends nothing. Each stage is cached under runs/<slug>-p<N>/ so a rerun is free.
@@ -11,7 +12,7 @@ import sys
 from datetime import date
 from pathlib import Path
 
-from . import check, config, env, plays, routes, runner, spine, treg
+from . import check, companies, config, env, plays, routes, runner, spine, treg, watch
 from .budget import Budget, BudgetExceeded
 
 
@@ -46,6 +47,31 @@ def run_one(n: int, a, cfg_all: dict, call=treg.call, today: date | None = None)
     tag = "" if n == 7 else f"-{(today or date.today()):%Y-%m-%d}" + (f"-{cfg['list_name']}" if cfg.get("list_name") else "")
     out = f"runs/{cfg['slug']}-p{n}{tag}/" + ("candidates.csv" if n == 7 else "plays.csv")
     print(f"{len(rows)} rows · spent ${budget.spent:.4f} · {out}")
+    return 0
+
+
+def run_watch(what: str, a, cfg_all: dict, call=treg.call, today: date | None = None) -> int:
+    """watch build: the growing ICP watchlist from icypeas. watch snapshot: this week's leaders from Apollo, $0."""
+    cfg = config.for_play(cfg_all, 1)
+    today = today or date.today()
+    if what == "build":
+        est = cfg["watch_companies"] * companies.GROWTH_ROW_USD
+        print(f"watch build · {cfg['watch_companies']} ICP companies growing >= {cfg['watch_growth_pct']}% · icypeas {config.provider(cfg, 'icypeas')} · worst case ${est:.2f}")
+        if a.budget <= 0:
+            print("dry run · no spend")
+            return 0
+        if not a.yes and input(f"spend up to ${a.budget:.2f}? [y/N] ").strip().lower() != "y":
+            return 1
+    else:
+        n = len(watch.read_csv(watch.companies_path()))
+        print(f"watch snapshot · {watch.APOLLO_SEARCH} {config.provider(cfg, 'apollo')} titles {cfg['leader_titles']} over {n} domains · $0 · {watch.leaders_path(today)}")
+    budget = Budget(max(a.budget, 0.0))
+    try:
+        rows = watch.build(cfg, call, budget) if what == "build" else watch.snapshot(cfg, call, budget, today)
+    except BudgetExceeded as e:
+        print(f"stopped: {e}", file=sys.stderr)
+        return 2
+    print(f"{len(rows)} rows · spent ${budget.spent:.4f} · {watch.companies_path() if what == 'build' else watch.leaders_path(today)}")
     return 0
 
 
@@ -96,6 +122,9 @@ def main(argv=None) -> int:
     w.add_argument("day", choices=list(plays.WEEK))
     common(w)
     common(sub.add_parser("routes", help="Pro vs Flash+verify on the same domains: found, valid, $ per valid email"))
+    wt = sub.add_parser("watch", help="build: the growing ICP watchlist (icypeas) · snapshot: this week's leaders at those companies (Apollo, $0)")
+    wt.add_argument("what", choices=["build", "snapshot"])
+    common(wt)
     c = sub.add_parser("check", help="treg CLI, sign-in, balance, claude on PATH, campaign.json; spends nothing")
     c.add_argument("config", nargs="?", default="campaign.json")
     a = ap.parse_args(argv)
@@ -107,7 +136,11 @@ def main(argv=None) -> int:
         return 0
     env.load()
     cfg_all = config.load(a.config)
+    if a.cmd == "watch":
+        return run_watch(a.what, a, cfg_all)
     if a.cmd == "week":
+        if a.day == "mon":
+            run_watch("snapshot", a, cfg_all)  # $0; play 1 diffs this against last Monday's
         return max(run_one(n, a, cfg_all) for n in plays.WEEK[a.day])
     if a.cmd == "routes":
         return run_routes(a, cfg_all)

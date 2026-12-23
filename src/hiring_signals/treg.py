@@ -22,10 +22,10 @@ def _key(tool: str, params: dict | None, body: dict | None) -> str:
 
 
 def call(tool: str, params: dict | None = None, body: dict | None = None,
-         headers: dict | None = None) -> tuple[dict, float]:
-    """GET with params, or POST with a JSON body. Returns (json, usd charged)."""
+         headers: dict | None = None, method: str | None = None) -> tuple[dict, float]:
+    """GET with params, or POST with a JSON body; `method` forces one (a POST that takes query params). Returns (json, usd charged)."""
     global last_call_id
-    argv = ["treg", "--json", "call", tool]
+    argv = ["treg", "--json", "call", tool] + (["--method", method] if method else [])
     for k, v in (params or {}).items():
         argv += ["-p", f"{k}={v}"]
     if body is not None:
