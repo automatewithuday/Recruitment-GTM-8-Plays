@@ -18,6 +18,13 @@ its own treg account and its own campaign.json.
   discount; on 5 never-seen domains the first pass was Pro $0.037 vs Flash $0.011). Plays moved
   to Flash+verify the same day.
 - Play 4 live 2026-12-23: 5 companies, $0.351, 4 valid emails, 1 `off_domain`.
+- Play 1 rebuilt 2026-12-23 against Michel Lieben's article: ContactOut plus the PredictLeads
+  `leaves` market feed (country, size, `leaves_within_days`), executives first under
+  `ceo_under_employees`, phone on valid rows when `phones_on_best`. Not yet run live.
+- Fallback catalogs checked 2026-12-23: Signalbase is on none of treg, Monid or Deepline.
+  Deepline has Crunchbase / Intellizence executive-change search (own key only) and FullEnrich
+  (0.35-4.9 credits a result); treg's `people.phone.find` does the same waterfall for ~$0.02.
+  treg stays primary; Deepline is the fallback when a provider is missing on treg.
 
 ## Before the first run
 

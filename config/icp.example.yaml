@@ -16,11 +16,13 @@ filters:   # provider vocab verified 2026-12-23
     icypeas:    { location: { include: [United States] } }
     blitzapi:   { hq: { country_code: { include: [US] } } }
     contactout: { work_location: [United States] }
+    predictleads: { company_location: United States }                     # country or US state name; news.discover (play 1)
   headcount:    # ICP 50-1000; nearest bucket edges 51 and 1000
     hirebase:   { size_range: ["51-200", "201-500", "501-1000"] }     # the row's size_range must be one of these
     icypeas:    { headcount: { ">": 49, "<": 1001 } }
     blitzapi:   { employee_count: { min: 50, max: 1000 } }
     contactout: { company_size: ["51_200", "201_500", "501_1000"] }   # quoted: unquoted 51_200 is the YAML integer 51200
+    predictleads: { company_sizes: ["51-200", "201-500", "501-1000"] }    # LinkedIn buckets: 1, 2-10, 11-50, 51-200, ... (docs 2026-12-23)
   industry:
     hirebase:                                                        # applied to company_data after the call
       industries:    { include: ["Tech, Software & IT Services"] }

@@ -54,7 +54,7 @@ estimate, asks before spending over $1, runs, and shows the rows.
 
 | Play | Signal | Who you reach | Source on treg | Per 5 companies |
 |---|---|---|---|---|
-| 1 Empty seat | A leader of your function left | The senior leader still there, or the CEO | ContactOut recent job changes, past title | about $0.35 |
+| 1 Empty seat | A leader of your function left | The senior leader still there, or the CEO under 50 people | ContactOut recent job changes by past title, then PredictLeads "leaves" news feed | $0.35 to $1.50 |
 | 2 New boss | A new VP started in the last 3 months | The new VP | ContactOut recent job changes, current title | about $0.20 |
 | 3 Quiet hiring | Headcount up, zero posts | CEO or COO | icypeas growth list, PredictLeads confirms zero openings | $0.50 to $1.50, few hits |
 | 4 Stale opening | Post live past 60 days | Department head | hirebase career-page index | about $0.35 |
@@ -87,8 +87,9 @@ domain instead of discovering companies, then finds the person and the email.
 ## What a run produces
 
 `runs/<slug>-p<N>-<date>/plays.csv`: play, company, domain, size, industries, signal, signal_date,
-role, evidence_url, contact_name, contact_title, linkedin_url, email, email_verified, opener,
-candidates_ready, flags.
+role, evidence_url, contact_name, contact_title, linkedin_url, email, email_verified, phone, opener,
+candidates_ready, flags. `phone` is filled only when `phones_on_best` is true in campaign.json
+and the email came back `valid` (treg's phone waterfall, about $0.02 a hit).
 
 Read the flags before anything goes out: `off_domain` means the email found sits on another
 company's domain; `invalid` failed verification; `no_contact` and `no_email` are misses;

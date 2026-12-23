@@ -17,7 +17,8 @@ from .budget import Budget, BudgetExceeded
 
 def _estimate(play, cfg: dict) -> float:
     titles = len(cfg["contact_titles"]) + len(cfg.get("executive_titles", []))  # the runner falls back down both ladders
-    return play.estimate(cfg) + cfg["max_companies"] * (spine.PERSON_CAP * titles + spine.EMAIL_CAP)
+    per = spine.PERSON_CAP * titles + spine.EMAIL_CAP + (spine.PHONE_CAP if cfg.get("phones_on_best") else 0)
+    return play.estimate(cfg) + cfg["max_companies"] * per
 
 
 def run_one(n: int, a, cfg_all: dict, call=treg.call, today: date | None = None) -> int:

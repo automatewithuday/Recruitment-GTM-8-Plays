@@ -11,9 +11,11 @@ EMAIL_CAP = 0.05    # USD ceiling per email find, verification included
 # email; X-Treg-Route-Verify keeps every address checked. `hiring-signals routes` re-measures this.
 PEOPLE = "treg.people.search:flash"
 EMAIL = "treg.people.email.find:flash"
+PHONE = "treg.people.phone.find:flash"
+PHONE_CAP = 0.06    # USD ceiling per phone find; only rows with a valid email, only when campaign.json phones_on_best is true
 
 COLUMNS = ["play", "company", "domain", "size", "industries", "signal", "signal_date", "role", "evidence_url",
-           "contact_name", "contact_title", "linkedin_url", "email", "email_verified",
+           "contact_name", "contact_title", "linkedin_url", "email", "email_verified", "phone",
            "opener", "candidates_ready", "flags"]
 
 
@@ -64,6 +66,19 @@ def email(domain: str, who: dict, call, budget) -> dict:
     if out.get("email") and (tr.get("domain_match") is False or tr.get("outcome") == "weak"):
         verdict = "off_domain"  # the finder's best answer sits on another company's domain: read before sending
     return {"email": out.get("email"), "email_verified": verdict}
+
+
+def phone(domain: str, who: dict, call, budget) -> dict:
+    """The person's own number through the routed waterfall (the article's FullEnrich step). Empty on a miss."""
+    budget.add(PHONE_CAP)
+    body = {"linkedin_url": who["linkedin_url"]} if who.get("linkedin_url") else {"domain": domain, "full_name": who["contact_name"]}
+    data, usd = call(PHONE, body=body, headers={"X-Treg-Route-Max-Cost": PHONE_CAP})
+    budget.spent -= PHONE_CAP - usd
+    out = data.get("output") or {}
+    got = out.get("phone") or out.get("mobile") or next(iter(out.get("phones") or []), None)
+    if isinstance(got, dict):
+        got = got.get("number") or got.get("phone")
+    return {"phone": got or ""}
 
 
 class _Blank(dict):

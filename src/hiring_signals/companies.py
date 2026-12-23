@@ -110,6 +110,25 @@ def workforce(domain_: str, call, budget) -> dict | None:
     return data if data.get("history") else None
 
 
+HEADCOUNT_CAP = 0.01  # USD ceiling for one treg.companies.enrich:flash call; free tiers usually answer
+
+
+def headcount(domain_: str, call, budget) -> int | None:
+    """Employee count for one domain through the routed enrich on Flash. None on a miss or an error."""
+    budget.add(HEADCOUNT_CAP)
+    try:
+        data, usd = call("treg.companies.enrich:flash", body={"domain": domain_}, headers={"X-Treg-Route-Max-Cost": HEADCOUNT_CAP})
+    except Exception:
+        budget.spent -= HEADCOUNT_CAP
+        return None
+    budget.spent -= HEADCOUNT_CAP - usd
+    n = (data.get("output") or {}).get("employees")
+    try:
+        return int(str(n).replace(",", "").split("-")[0]) if n not in (None, "") else None
+    except ValueError:
+        return None
+
+
 def growth_pct(wf: dict, months: int = 6) -> float | None:
     hist = sorted(wf.get("history") or [], key=lambda h: h["date"])
     if len(hist) < 2:

@@ -65,6 +65,18 @@ def fake(tool, params=None, body=None, headers=None):
         if body["domain"] == "poster.com":
             return {"output": {"jobs": [{"job_title": "Backend Engineer", "date_posted": "2026-11-01"}] * 5}}, 0.0075
         return {"output": {"jobs": []}}, 0.0
+    if tool == "predictleads.news.discover":
+        return {"data": [{"attributes": {"category": "leaves", "job_title": "VP Engineering", "effective_date": "2026-11-28",
+                                         "summary": "Jo Left leaves Acme as VP Engineering"},
+                          "relationships": {"company1": {"data": {"id": "c1", "type": "company"}}}},
+                         {"attributes": {"category": "leaves", "job_title": "VP Engineering", "effective_date": "2026-06-01"},
+                          "relationships": {"company1": {"data": {"id": "c2", "type": "company"}}}}],
+                "included": [{"id": "c1", "type": "company", "attributes": {"domain": "acme.example", "company_name": "Acme"}},
+                             {"id": "c2", "type": "company", "attributes": {"domain": "old.example", "company_name": "Old"}}]}, 0.08
+    if tool == "treg.companies.enrich":
+        return {"output": {"employees": 40 if body["domain"] == "harborlabs.example" else 300}}, 0.001
+    if tool == "treg.people.phone.find":
+        return {"output": {"phone": "+1 555 0100"}}, 0.01
     if tool == "predictleads.companies.job_openings":
         return {"data": []}, 0.04
     if tool == "predictleads.companies.news_events":
@@ -95,9 +107,13 @@ def test_play2_person_is_contact(tmp_path, monkeypatch):
 
 def test_play1_targets_company_left(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    rows = runner.run(p1, cfg(1), Budget(2), fake, TODAY)
-    assert [r["domain"] for r in rows] == ["harborlabs.example"]  # the promotion at SameCo is dropped
+    rows = runner.run(p1, {**cfg(1), "phones_on_best": True}, Budget(2), fake, TODAY)
+    # ContactOut: the promotion at SameCo is dropped. PredictLeads leaves feed: Acme inside 30 days, Old (June) is too old.
+    assert [r["domain"] for r in rows] == ["harborlabs.example", "acme.example"]
     assert rows[0]["contact_name"] == "Casey CEO" and "moved on" in rows[0]["opener"]
+    assert rows[0]["contact_title"] == "CEO" and rows[0]["size"] == "40"  # 40 people: executives first
+    assert rows[1]["contact_title"] == "VP Engineering" and rows[1]["signal_date"] == "2026-11-28"
+    assert rows[0]["phone"] == "+1 555 0100"
     assert p1.check("acme.com", cfg(1), fake, Budget(1), TODAY)["left_title"] == "VP Engineering"
 
 
