@@ -1,4 +1,4 @@
-# Handoff: hiring-signals
+# Handoff: Recruitment GTM: 8 Plays (`hiring-signals`)
 
 Updated 2026-12-23. This repo is a template for recruiting and staffing agencies, not a
 single-client campaign: an agency signs in to its own treg account, fills in campaign.json, and

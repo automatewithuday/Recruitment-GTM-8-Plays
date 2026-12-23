@@ -1,4 +1,4 @@
-# hiring-signals
+# Recruitment GTM: 8 Plays (`hiring-signals`)
 
 Outbound for recruiting and staffing agencies: eight hiring-signal plays that find companies
 at the moment they need help filling a seat, the person who owns the hire, a verified email,

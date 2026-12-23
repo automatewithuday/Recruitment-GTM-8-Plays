@@ -1,4 +1,7 @@
-# hiring-signals
+# Recruitment GTM: 8 Plays
+
+Eight hiring-signal plays for recruiting and staffing agencies. The command-line tool inside is
+called `hiring-signals`.
 
 Full walkthrough: [martechs.io/playbooks/hiring-signals](https://martechs.io/playbooks/hiring-signals?utm_source=github&utm_medium=referral&utm_campaign=readme&utm_content=hiring-signals)
 
