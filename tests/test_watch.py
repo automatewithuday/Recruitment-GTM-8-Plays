@@ -104,3 +104,27 @@ def test_play1_needs_two_snapshots(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
     assert p1.find(CFG, fake, Budget(1), TODAY) == []
     assert "needs two" in capsys.readouterr().err
+
+
+def test_arrivals_rules():
+    prev = [{"apollo_id": "a1", "title": "CTO", "company": "Acme", "domain": "acme.com"},
+            {"apollo_id": "b1", "title": "CTO", "company": "Beta", "domain": "beta.com"}]
+    cur = [{"apollo_id": "a1", "title": "CTO", "company": "Acme", "domain": "acme.com"},
+           {"apollo_id": "a2", "title": "VP Engineering", "company": "Acme", "domain": "acme.com"},   # new id at a known company: arrival
+           {"apollo_id": "a3", "title": "Head of IT", "company": "Acme", "domain": "acme.com"},       # second at Acme: one row per company
+           {"apollo_id": "n1", "title": "CTO", "company": "Newly Indexed", "domain": "new.com"},    # company absent last week: unknown
+           {"apollo_id": "u1", "title": "CTO", "company": "Beta", "domain": ""}]                     # no domain: cannot be pitched
+    got = watch.arrivals(prev, cur)
+    assert [(r["apollo_id"], r["domain"]) for r in got] == [("a2", "acme.com")]
+
+
+def test_arrival_detail_reads_start_month():
+    def enrich(tool, params=None, body=None, headers=None, method=None):
+        return {"person": {"name": "Ann New", "linkedin_url": "https://linkedin.com/in/ann", "title": "VP of Engineering",
+                           "organization": {"primary_domain": "acme.com"},
+                           "employment_history": [{"current": True, "title": "VP of Engineering", "start_date": "2026-11-01", "end_date": None},
+                                                  {"current": False, "title": "Director", "start_date": "2022-01-01", "end_date": "2026-10-31"}]}}, 0.026
+    got = watch.arrival_detail({"apollo_id": "a2", "domain": "acme.com", "first_name": "Ann"}, enrich, Budget(1))
+    assert got == {"name": "Ann New", "linkedin_url": "https://linkedin.com/in/ann", "title": "VP of Engineering", "started": "2026-11"}
+    moved = lambda *a, **k: ({"person": {"name": "X", "organization": {"primary_domain": "other.com"}}}, 0.026)
+    assert watch.arrival_detail({"apollo_id": "a2", "domain": "acme.com"}, moved, Budget(1)) is None

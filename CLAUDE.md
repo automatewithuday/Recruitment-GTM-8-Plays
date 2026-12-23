@@ -24,10 +24,14 @@ its own treg account and its own campaign.json.
   `apollo.people.enrich` ($0.026) confirms each one and gives the name. ContactOut and the
   PredictLeads feed were dropped from discovery after a live probe (year-level dates, 1 usable
   row in 5). Executives first under `ceo_under_employees`; phone on valid rows when `phones_on_best`.
-- Play 2 probe 2026-12-23 (5 ContactOut rows, $0.10, 86 match the ICP): every row dates its roles by year only;
-  2 of 5 were real new leaders (US, 2026 start), 3 were triggered by a side role added this year or sat
-  outside the US despite the location filter. Fixed the same day: the ICP industry list now goes to ContactOut
-  in the call (its profiles label industry in LinkedIn's newer words, so the local re-check dropped every row).
+- Play 2 moved to AI Ark 2026-12-23 (Uday's decision after two probes). ContactOut's `recently_changed_jobs`
+  dated roles by year and fired on side roles (2 usable in 5, $0.10); `aiark.people.search` filters on months in
+  the current job, dates every position to the month and carries the size band (2 clean CTOs, 1 Field CTO in 5,
+  $0.009, 598 US leaders within 3 months). Window is `plays.2.started_within_months` (2, the article's 60 days).
+  Second source: `watch.arrivals()`, a leader id new to a watched company between two snapshots, confirmed with
+  `apollo.people.enrich` ($0.026, gives name, LinkedIn, start month); live from the second snapshot. The article's
+  PredictLeads `hires` feed has the `leaves` feed's weakness (no title filter) and was not added. contactout.py deleted.
+  Offer line now names the role: "I have {n} {talent_role} profiles who know your market." 
 - Fallback catalogs checked 2026-12-23: Signalbase is on none of treg, Monid or Deepline.
   Deepline has Crunchbase / Intellizence executive-change search (own key only) and FullEnrich
   (0.35-4.9 credits a result); treg's `people.phone.find` does the same waterfall for ~$0.02.
@@ -38,7 +42,7 @@ its own treg account and its own campaign.json.
 `/setup` interviews the agency (who they place, for whom, sizes, geos, exclusions, titles,
 proof points, offer lines) and writes two files. `config/icp.yaml`: who to target, every filter
 in the vocabulary of the provider that applies it (hirebase `size_range` strings, icypeas
-`headcount {">", "<"}`, BlitzAPI `employee_count`, ContactOut `51_200` bands), plus per-play
+`headcount {">", "<"}`, BlitzAPI `employee_count`, AI Ark `employeeSize` ranges), plus per-play
 overrides, checks, exclusions and open decisions. `campaign.json`: the copy and thresholds
 (title sets, openers, offer lines, stale days, growth). `check` fails without the yaml; no play
 runs on an empty ICP. When the owner sets `status: approved` in the yaml, a hook
@@ -108,9 +112,8 @@ src/hiring_signals/
   runner.py     targets -> person -> email -> opener -> csv, dated cache, dedup, suppression
   spine.py      person(), email(), opener(), write_csv()  (steps 2 to 4 of every play)
   routes.py     the Pro vs Flash benchmark on a list of domains
-  watch.py      play 1's detector: watchlist (icypeas), weekly leader snapshot (Apollo, $0), departures(), confirm()
+  watch.py      the leader watch: watchlist (icypeas), weekly snapshot (Apollo, $0), departures()+confirm() for play 1, arrivals()+arrival_detail() for play 2
   companies.py  domain hygiene, title matching, jobs per domain, growth list, workforce
-  contactout.py ContactOut rows (play 2)
   llm.py        Sonnet through `claude -p`, batches of 5 (plays 6 and 7)
   config.py     campaign.json + config/icp.yaml loader; for_play() flattens for one play; provider() one provider's filters
   plays/        p1_empty_seat ... p8_unposted_role: NAME, HELP, estimate, describe, find, check

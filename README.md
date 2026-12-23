@@ -34,7 +34,7 @@ Claude Code (8 Plays You Can Copy)".
 4. In Claude Code, `/setup`: an interview (who you place, for whom, sizes, geos, exclusions,
    titles, proof points, offer lines) that writes two files. `config/icp.yaml` is who you
    target, with every filter in the vocabulary of the provider that applies it (hirebase size
-   buckets, icypeas headcount ranges, BlitzAPI employee counts, ContactOut `51_200` bands), so
+   buckets, icypeas headcount ranges, BlitzAPI employee counts, AI Ark `employeeSize` ranges), so
    the search is what the provider can actually run. `campaign.json` is the copy and the
    thresholds: title sets, openers, offer lines, stale days, growth. Or copy
    `config/icp.example.yaml` and `campaign.example.json` and edit by hand. Nothing in the code
@@ -55,7 +55,7 @@ estimate, asks before spending over $1, runs, and shows the rows.
 | Play | Signal | Who you reach | Source on treg | Per 5 companies |
 |---|---|---|---|---|
 | 1 Empty seat | A leader of your function left a watched company this week | The senior leader still there, or the CEO under 50 people | Our own detector: weekly $0 Apollo snapshot of leaders at 1,000 growing ICP companies, diffed; each departure confirmed for $0.026 | about $0.30 |
-| 2 New boss | A new VP started in the last 3 months | The new VP | ContactOut recent job changes, current title | about $0.20 |
+| 2 New boss | A leader of your function started in the last 2 months | The new leader | AI Ark people search on months in the current job (dates to the month), plus new leader ids between two weekly watch snapshots, confirmed for $0.026 | about $0.50 |
 | 3 Quiet hiring | Headcount up, zero posts | CEO or COO | icypeas growth list, PredictLeads confirms zero openings | $0.50 to $1.50, few hits |
 | 4 Stale opening | Post live past 60 days | Department head | hirebase career-page index | about $0.35 |
 | 5 Missing recruiter | 4+ roles, nobody in talent | Founder | BlitzAPI companies by jobs, people search for recruiter titles | about $0.25 |

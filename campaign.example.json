@@ -90,7 +90,9 @@
       "watch_growth_pct": 5,
       "ceo_under_employees": 50
     },
-    "2": {},
+    "2": {
+      "started_within_months": 2
+    },
     "3": {
       "growth_pct": 15,
       "growth_months": 6
@@ -125,7 +127,7 @@
     "6": "Reading your {role} post, {skill} looks like the core of the job. {offer}",
     "8": "Your team is growing and I'm working with a {role} who'd fit it. Worth a 15-minute call before you post the role?"
   },
-  "offer_with_candidates": "I have {n} profiles ready this week.",
+  "offer_with_candidates": "I have {n} {talent_role} profiles who know your market.",
   "offer_without": "We can have a shortlist to you within a week.",
   "proof_points": [],
   "candidates_file": "runs/example-us-p7/candidates.csv",

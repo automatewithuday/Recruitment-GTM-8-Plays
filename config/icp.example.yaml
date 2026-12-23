@@ -15,14 +15,14 @@ filters:   # provider vocab verified 2026-12-23
     hirebase:   { geo_locations: [{ country: United States }] }
     icypeas:    { location: { include: [United States] } }
     blitzapi:   { hq: { country_code: { include: [US] } } }
-    contactout: { work_location: [United States] }
+    aiark:      { location: { any: { include: [United States] } } }           # contact.location; aiark.people.search (play 2), verified live 2026-12-23
     predictleads: { company_location: United States }                     # country or US state name; news.discover (play 1)
     apollo:     { organization_locations: [United States] }                 # apollo.people.search (play 1 watch snapshot)
   headcount:    # ICP 50-1000; nearest bucket edges 51 and 1000
     hirebase:   { size_range: ["51-200", "201-500", "501-1000"] }     # the row's size_range must be one of these
     icypeas:    { headcount: { ">": 49, "<": 1001 } }
     blitzapi:   { employee_count: { min: 50, max: 1000 } }
-    contactout: { company_size: ["51_200", "201_500", "501_1000"] }   # quoted: unquoted 51_200 is the YAML integer 51200
+    aiark:      { employeeSize: { type: RANGE, range: [{ start: 50, end: 1000 }] } }   # account.employeeSize, inclusive
     predictleads: { company_sizes: ["51-200", "201-500", "501-1000"] }    # LinkedIn buckets: 1, 2-10, 11-50, 51-200, ... (docs 2026-12-23)
     apollo:     { organization_num_employees_ranges: ["51,1000"] }           # 'min,max' strings
   industry:
@@ -33,7 +33,7 @@ filters:   # provider vocab verified 2026-12-23
       industry: { include: [Software Development, IT Services and IT Consulting, Technology, Information and Internet, Computer Software, Internet],
                   exclude: [Staffing and Recruiting, Human Resources Services] }
     blitzapi:   { industry: { include: [Software, Information Technology] } }   # after the call: no documented industry key
-    contactout: { industry: [Computer Software, Information Technology & Services, Internet] }   # after the call, on the row's company
+    aiark:      { industries: { any: { include: { mode: SMART, content: [software development, information technology] } } } }   # account.industries; values from ai-ark.com/static/industries.csv
   seniority:    # who counts as a leader for the departure watch
     apollo:     { person_seniorities: [c_suite, vp, head] }                # owner, founder, c_suite, partner, vp, head, director, manager, senior, entry, intern
 

@@ -6,10 +6,12 @@ description: Play 2, the new boss, new team. A new VP or head of your function s
 
 A new VP or head of your function started in the last few months. They have seats to fill and may not have picked a recruiter yet. They are the contact.
 
+Sources: AI Ark people search filtered on months in the current job (dates to the month), and once two weekly leader snapshots exist under runs/watch/, every leader id new to a watched company, confirmed through Apollo for $0.026. The article's sequence: follow them on LinkedIn and engage in week 1, send profiles in their first month; the CSV's `linkedin_url` column is for that first step.
+
 The play, in the words you would give Claude Code (values in braces come from campaign.json):
 
 ```
-Find {leader titles} who started a new role in the last 3 months at companies in the size band.
+Find {leader titles} who started their current role in the last {started_within_months} months at companies in the size band.
 Get their LinkedIn URL and verified work email.
 Draft a short note that congratulates them and offers 3 profiles for their team, only if 3 agreed profiles exist.
 ```

@@ -2,7 +2,7 @@
 
 campaign.json holds the copy and the per-play thresholds: function title sets, openers, offer
 lines, stale_days, growth_pct. config/icp.yaml holds who to target, written in each provider's
-own filter vocabulary (hirebase, icypeas, blitzapi, contactout).
+own filter vocabulary (hirebase, icypeas, blitzapi, aiark).
 
 for_play(cfg, n) flattens both for one play: top level, the active function's title sets,
 plays[n], opener = openers[n], and filters = the ICP's filters with plays[n] overrides applied.

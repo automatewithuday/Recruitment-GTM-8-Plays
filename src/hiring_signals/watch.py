@@ -166,3 +166,32 @@ def confirm(cand: dict, call, budget) -> dict | None:
         return None
     return {"left_name": p.get("name") or " ".join(x for x in (p.get("first_name"), p.get("last_name")) if x) or cand.get("first_name", ""),
             "linkedin_url": p.get("linkedin_url"), "now_company": org.get("name") or cand.get("moved_to") or "", "now_title": p.get("title") or ""}
+
+
+def arrivals(prev: list[dict], cur: list[dict]) -> list[dict]:
+    """Play 2's free signal: leaders in cur whose Apollo id was not in prev, at a company both snapshots list
+    (a company new to the index or the watchlist proves nothing). One row per company."""
+    prev_ids = {r["apollo_id"] for r in prev}
+    prev_cos = {norm_name(r["company"]) for r in prev}
+    out: dict[str, dict] = {}
+    for r in cur:
+        if r.get("domain") and r["apollo_id"] not in prev_ids and norm_name(r["company"]) in prev_cos:
+            out.setdefault(r["domain"], r)
+    return list(out.values())
+
+
+def arrival_detail(cand: dict, call, budget) -> dict | None:
+    """apollo.people.enrich by id for an arrival: full name, LinkedIn, and the start month of the current role at
+    that company. None when Apollo no longer places them there."""
+    budget.add(CONFIRM_USD)
+    data, usd = call(APOLLO_ENRICH, params={"id": cand["apollo_id"]}, method="POST")
+    budget.spent -= CONFIRM_USD - usd
+    p = data.get("person") or {}
+    org = p.get("organization") or {}
+    now_domain = companies.domain(org.get("primary_domain") or org.get("website_url"))
+    if now_domain and now_domain != cand["domain"]:
+        return None
+    job = next((j for j in p.get("employment_history") or [] if j.get("current") and not j.get("end_date")), {})
+    return {"name": p.get("name") or " ".join(x for x in (p.get("first_name"), p.get("last_name")) if x) or cand.get("first_name", ""),
+            "linkedin_url": p.get("linkedin_url"), "title": p.get("title") or job.get("title") or "",
+            "started": str(job.get("start_date") or "")[:7]}

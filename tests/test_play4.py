@@ -100,7 +100,7 @@ def test_own_list_mode(tmp_path, monkeypatch):
 
 def test_opener_counts_only_real_candidates(tmp_path):
     row = {"role": "Backend Engineer", "candidates_ready": 3}
-    assert "3 profiles" in spine.opener(row, CFG)
+    assert "3 backend engineer profiles who know your market" in spine.opener(row, CFG)  # offer line names the role, decided 2026-12-23
     assert "shortlist" in spine.opener({**row, "candidates_ready": 0}, CFG)
     cand = tmp_path / "candidates.csv"
     cand.write_text("name,role,agreed\nA,backend engineer,yes\nB,backend engineer,no\nC,SDR,yes\n")

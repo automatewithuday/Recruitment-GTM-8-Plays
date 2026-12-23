@@ -5,7 +5,7 @@ description: First-run interview. Asks the agency who they place and for whom, w
 # Setup: the agency's ICP into config/icp.yaml and campaign.json
 
 Every play reads two files. `config/icp.yaml` says who to target, with each filter written in
-the vocabulary of the provider that applies it (hirebase, icypeas, BlitzAPI, ContactOut).
+the vocabulary of the provider that applies it (hirebase, icypeas, BlitzAPI, AI Ark).
 `campaign.json` holds the copy and thresholds: title sets, openers, offer lines, stale days,
 growth. This command fills both from a short interview so no play ever runs on a guess. Ask one
 question at a time, offer the default in brackets, accept a bare Enter as the default. Do not
@@ -24,15 +24,15 @@ from `config/icp.example.yaml` and `campaign.example.json`.
    asks for its `job_titles` in step 7.
 3. **HQ country** of the companies you sell to [United States]. Write it four ways in the yaml:
    hirebase `geo_locations[{country}]`, icypeas `location.include`, BlitzAPI
-   `hq.country_code.include` (two-letter), ContactOut `work_location`.
+   `hq.country_code.include` (two-letter), AI Ark `location {any: {include: [...]}}`.
 4. **Company size**, employees [50 to 1000]. Snap to the providers' buckets and write all four:
    hirebase `size_range` strings (`51-200`, `201-500`, `501-1000`), icypeas
-   `headcount {">": lo-1, "<": hi+1}`, BlitzAPI `employee_count {min, max}`, ContactOut
+   `headcount {">": lo-1, "<": hi+1}`, BlitzAPI `employee_count {min, max}`, AI Ark
    `company_size` underscore bands (`51_200`). Then per play: play 3 quiet hiring [50-300],
    play 5 missing recruiter [10-100], play 8 unposted role [50-500], under `plays:`.
 5. **Industries in**, and **industries out** [staffing, recruiting, HR services, defense].
    hirebase uses `industries` ("Tech, Software & IT Services") plus `subindustries` (the
-   exclude list is where defense goes); icypeas and ContactOut use LinkedIn industry names;
+   exclude list is where defense goes); icypeas uses LinkedIn industry names, AI Ark its own lower-case list (ai-ark.com/static/industries.csv);
    BlitzAPI's `industry.include` is matched after the call. Verify an unfamiliar value with
    `treg catalog get <id>` before writing it, and note the date in the `filters:` comment.
 6. **Who buys**: the titles that own the hire, best first [the function block's `contact_titles`].

@@ -21,8 +21,7 @@ def test_example_loads_and_resolves_filters():
     assert config.provider(p3, "icypeas")["headcount"] == {">": 49, "<": 301}  # play override
     assert config.provider(p3, "icypeas")["location"] == {"include": ["United States"]}  # other dimensions kept
     assert config.provider(p3, "blitzapi")["employee_count"] == {"min": 50, "max": 1000}  # untouched provider
-    bands = config.provider(p4, "contactout")["company_size"]
-    assert bands == ["51_200", "201_500", "501_1000"] and all(isinstance(b, str) for b in bands)  # unquoted 51_200 is YAML for 51200
+    assert config.provider(p4, "aiark")["employeeSize"] == {"type": "RANGE", "range": [{"start": 50, "end": 1000}]}
 
 
 def test_missing_icp_or_empty_statement_refused(tmp_path):

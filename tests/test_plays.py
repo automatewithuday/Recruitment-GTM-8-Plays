@@ -2,7 +2,7 @@
 from datetime import date
 from pathlib import Path
 
-from hiring_signals import companies, config, contactout, runner
+from hiring_signals import companies, config, runner
 from hiring_signals.budget import Budget
 from hiring_signals.plays import (p2_new_boss as p2, p3_quiet_hiring as p3,
                                   p5_missing_recruiter as p5, p6_real_requirement as p6, p7_talent_map as p7,
@@ -14,17 +14,6 @@ ALL = config.load(Path(__file__).parent.parent / "campaign.example.json")
 
 def cfg(n):
     return config.for_play(ALL, n)
-
-
-CO_PROFILES = {"https://www.linkedin.com/in/charley": {
-    "full_name": "Casey Rivera", "title": "Vice President of Engineering",
-    "company": {"name": "Northwind", "domain": "northwind.example", "size": 201, "industry": "Internet"},
-    "experience": ["Vice President of Engineering at Northwind in 2026 - Present",
-                   "Vice President of Product and Engineering at Harbor Labs in 2024 - 2026",
-                   "Head of Product Engineering at Themis in 2023 - 2024"]},
-    "https://www.linkedin.com/in/promo": {
-    "full_name": "Pat Promo", "title": "CTO", "company": {"name": "SameCo", "domain": "sameco.com", "size": 80},
-    "experience": ["CTO at SameCo in 2026 - Present", "VP Engineering at SameCo in 2022 - 2026"]}}
 
 
 def test_title_synonyms():
@@ -39,16 +28,32 @@ def test_title_synonyms():
     assert companies.title_excluded("Chief of Staff to the CTO")
 
 
-def test_contactout_parse_strings():
-    p = contactout.parse({"linkedin_url": "https://www.linkedin.com/in/charley", **CO_PROFILES["https://www.linkedin.com/in/charley"]})
-    assert p["contact_name"] == "Casey Rivera" and p["domain"] == "northwind.example" and p["started"] == "2026"
-    assert p["previous"]["company"] == "Harbor Labs" and p["previous"]["end"] == "2026"
+def aiark(name, title, co, domain, start, emp=(201, 500), end=None, extra_title=None):
+    """Shaped like the live rows of 2026-12-23: position_groups[0] is the current company, its positions dated to the month."""
+    positions = [{"company": co, "title": title, "date": {"start": start, "end": end}}]
+    if extra_title:
+        positions.append({"company": co, "title": extra_title, "date": {"start": "2021-01-01", "end": None}})
+    return {"profile": {"full_name": name, "title": title}, "link": {"linkedin": f"https://www.linkedin.com/in/{name.split()[0].lower()}"},
+            "location": {"default": "Austin, Texas, United States"},
+            "company": {"summary": {"name": co, "industry": "software development"}, "link": {"domain": domain}, "industries": ["software development"]},
+            "position_groups": [{"company": {"name": co, "employees": {"start": emp[0], "end": emp[1]}}, "date": {"start": start, "end": end},
+                                 "profile_positions": positions}]}
+
+
+AIARK_ROWS = [aiark("Casey Rivera", "Vice President of Engineering", "Northwind", "northwind.example", "2026-11-01"),
+              aiark("Pat Promo", "CTO", "SameCo", "sameco.com", "2026-10-01", extra_title="VP Engineering"),       # promoted: still new in the seat
+              aiark("Old Timer", "CTO", "Kerv", "kerv.com", "2026-11-01", extra_title=None) | {"position_groups": [{"company": {"name": "Kerv", "employees": {"start": 501, "end": 1000}}, "date": {"start": "2021-01-01", "end": None},
+                    "profile_positions": [{"company": "Kerv", "title": "Chief AI Officer", "date": {"start": "2026-11-01", "end": None}},
+                                          {"company": "Kerv", "title": "Chief Technology Officer", "date": {"start": "2021-01-01", "end": None}}]}]},  # a side title added: the CTO seat is old
+              aiark("Tiny Co", "CTO", "Dispatch", "dispatch.io", "2026-11-01", emp=(11, 50)),                     # size leaked through the filter
+              aiark("Field Sales", "VP of Partnerships", "Nonprofit", "nonprofit.org", "2026-11-01"),               # not a leader title
+              aiark("Stale Start", "CTO", "Old Start", "oldstart.com", "2026-06-01")]                                # 6 months: outside the window
 
 
 def fake(tool, params=None, body=None, headers=None):
     tool = tool.split(":")[0]  # :flash and :pro route suffixes
-    if tool == contactout.TOOL:
-        return {"profiles": CO_PROFILES}, 0.04
+    if tool == p2.TOOL:
+        return {"content": AIARK_ROWS, "totalElements": len(AIARK_ROWS)}, 0.009
     if tool == "treg.companies.search":
         return {"output": {"companies": [{"domain": "harborlabs.example"}]}}, 0.0
     if tool == "treg.people.search":  # suffix stripped above
@@ -93,10 +98,16 @@ def fake(tool, params=None, body=None, headers=None):
 
 def test_play2_person_is_contact(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
+    b = p2.body(cfg(2))
+    assert b["contact"]["experience"]["current"]["duration"]["currentJob"]["max"] == {"year": 0, "month": 2}
+    assert b["account"]["employeeSize"]["range"] == [{"start": 50, "end": 1000}] and b["contact"]["location"]
     rows = runner.run(p2, cfg(2), Budget(2), fake, TODAY)
     assert [r["domain"] for r in rows] == ["northwind.example", "sameco.com"]
     assert rows[0]["contact_name"] == "Casey Rivera" and rows[0]["email"] == "x@northwind.example"
+    assert rows[0]["signal"] == "New Vice President of Engineering, started 2026-11" and rows[0]["size"] == "201-500"
     assert rows[0]["opener"].startswith("Congrats on the new role at Northwind")
+    assert rows[1]["contact_title"] == "CTO" and rows[1]["signal_date"] == "2026-10"
+    assert p2.check("northwind.example", cfg(2), fake, Budget(1), TODAY)["domain"] == "northwind.example"
 
 
 def test_play3_quiet_hiring(tmp_path, monkeypatch):
@@ -172,13 +183,3 @@ def test_person_rejects_other_company_and_flags_off_domain_email():
     assert who["contact_name"] == "Right One"
     assert spine.email("cirasync.com", who, call, Budget(1))["email_verified"] == "off_domain"
 
-
-def test_play2_industry_goes_to_contactout_not_local():
-    """2026-12-23 probe: ContactOut labels profiles "IT Services and IT Consulting", not the filter word
-    "Information Technology & Services"; a local re-check dropped every live row."""
-    c = cfg(2)
-    assert p2.body(c)["industry"] == config.provider(c, "contactout")["industry"]
-    p = contactout.parse({"linkedin_url": "https://www.linkedin.com/in/x", "full_name": "Jo New", "title": "Vice President of Engineering",
-                          "company": {"name": "OneView", "domain": "oneview.example", "industry": "IT Services and IT Consulting"},
-                          "experience": ["Vice President of Engineering at OneView in 2026 - Present"]})
-    assert p2._target(p, c, fake, Budget(1)) is not None

@@ -88,7 +88,7 @@ class _Blank(dict):
 
 def opener(row: dict, cfg: dict) -> str:
     n = int(row.get("candidates_ready") or 0)
-    offer = cfg["offer_with_candidates"].format(n=n) if n > 0 else cfg["offer_without"]
+    offer = cfg["offer_with_candidates"].format_map(_Blank({**cfg, "n": n})) if n > 0 else cfg["offer_without"]
     return cfg["opener"].format_map(_Blank({**row, "offer": offer}))
 
 

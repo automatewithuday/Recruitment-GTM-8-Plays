@@ -1,91 +1,140 @@
 """Play 2, new boss, new team: a leader who started in the last few months.
 
-Source: contactout.people.search with the function's leader titles and
-recently_changed_jobs (ContactOut's window is about 3 months). The person found
-is the contact, so the spine skips the people search and goes straight to email.
+Sources (decided 2026-12-23, after the article's stack was checked on treg):
+1. aiark.people.search, $0.0018 a row: leaders whose current job began within
+   `started_within_months`; rows carry month-level start dates and the company's size band.
+   ContactOut, the earlier source, dated roles by year and fired on side roles; dropped.
+2. The departure watch's snapshots (runs/watch/leaders-*.csv, $0): a leader id that appears
+   at a watched company between two snapshots, confirmed through apollo.people.enrich ($0.026),
+   which also gives the full name, LinkedIn and start month. Needs two snapshots.
+The person found is the contact, so the spine skips the people search and goes straight to email.
 """
+import sys
 from datetime import date
 
-from .. import companies, config, contactout
+from .. import companies, config, watch
 
 NAME = "new boss, new team"
 HELP = "a VP or head of your function who started recently; they are the contact"
+TOOL = "aiark.people.search"
+ROW_USD = 0.001825   # 0.5 AI Ark credit a returned row; an empty page is free
+PAGE = 50            # SMART title matching is loose; our title match keeps the real leaders, so over-fetch cheaply
 
 
-def estimate(cfg: dict) -> float:
-    return contactout.PAGE * contactout.ROW_USD
+def _months(cfg: dict) -> int:
+    return int(cfg.get("started_within_months") or 2)
 
 
 def body(cfg: dict, domain: str | None = None) -> dict:
-    b = {"job_title": cfg["leader_titles"], "recently_changed_jobs": True, "current_titles_only": True}
+    ai = config.provider(cfg, "aiark")
+    m = _months(cfg)
+    contact = {"experience": {"current": {"title": {"any": {"include": {"mode": "SMART", "content": cfg["leader_titles"]}}},
+                                          "duration": {"currentJob": {"min": {"year": 0, "month": 0}, "max": {"year": m // 12, "month": m % 12}}}}}}
+    if ai.get("location"):
+        contact["location"] = ai["location"]
     if domain:
-        b["domain"] = [domain]
+        account = {"domain": {"any": {"include": [domain]}}}
     else:
-        co = config.provider(cfg, "contactout")
-        if co.get("company_size"):
-            b["company_size"] = co["company_size"]
-        if co.get("work_location"):
-            b["current_work_location"] = co["work_location"]
-        if co.get("industry"):
-            b["industry"] = co["industry"]  # ContactOut applies it; its profiles label industry in LinkedIn's newer words, so no local re-check
-    return b
+        account = {k: ai[k] for k in ("employeeSize", "industries") if ai.get(k)}
+    return {"page": 0, "size": PAGE, "contact": contact, "account": account}
+
+
+def estimate(cfg: dict) -> float:
+    snaps = watch.snapshots()
+    pending = len(watch.arrivals(watch.read_csv(snaps[-2]), watch.read_csv(snaps[-1]))) if len(snaps) >= 2 else 0
+    return PAGE * ROW_USD + pending * watch.CONFIRM_USD
 
 
 def describe(cfg: dict) -> str:
-    return f"{contactout.TOOL} {body(cfg)}"
+    snaps = watch.snapshots()
+    tail = f", then new leader ids between {snaps[-2].stem[8:]} and {snaps[-1].stem[8:]} confirmed at ${watch.CONFIRM_USD}" \
+        if len(snaps) >= 2 else " (watch arrivals join once two leader snapshots exist)"
+    return f"{TOOL} {body(cfg)}{tail}"
 
 
-def _target(p: dict, cfg: dict, call, budget) -> dict | None:
-    if not p["contact_name"] or not companies.title_matches(p["contact_title"], cfg["leader_titles"]) \
-            or companies.title_excluded(p["contact_title"]):
+def months_ago(ym: str, today: date) -> int | None:
+    if not ym or len(ym) < 7:
         return None
-    d = p["domain"] or _lookup_domain(p["company"], call, budget)
+    return (today.year - int(ym[:4])) * 12 + (today.month - int(ym[5:7]))
+
+
+def _band(emp: dict | None) -> str:
+    emp = emp or {}
+    return f"{emp.get('start') or ''}-{emp.get('end') or ''}".strip("-")
+
+
+def _size_ok(emp: dict | None, cfg: dict) -> bool:
+    """The row's company band overlaps the aiark employeeSize range; AI Ark let 11-50 and a nonprofit through on 2026-12-23."""
+    want = ((config.provider(cfg, "aiark").get("employeeSize") or {}).get("range") or [{}])[0]
+    if not emp or not want:
+        return True
+    lo = emp.get("start") or 0
+    return (want.get("start") or 0) <= lo <= (want.get("end") or 10 ** 9)  # the band's floor sits inside the range: 11-50 is out, 51-200 in
+
+
+def parse(r: dict, cfg: dict, today: date) -> dict | None:
+    """One AI Ark row to a target, or None: the current position must carry a leader title that began within the window."""
+    pr, co, link = r.get("profile") or {}, r.get("company") or {}, r.get("link") or {}
+    groups = r.get("position_groups") or []
+    cur = next((g for g in groups if not (g.get("date") or {}).get("end")), groups[0] if groups else {})
+    pos = next((p for p in cur.get("profile_positions") or [] if not (p.get("date") or {}).get("end")
+                and companies.title_matches(p.get("title") or "", cfg["leader_titles"]) and not companies.title_excluded(p.get("title") or "")), None)
+    if not pos or not pr.get("full_name"):
+        return None
+    started = ((pos.get("date") or {}).get("start") or "")[:7]
+    ago = months_ago(started, today)
+    if ago is None or ago > _months(cfg):
+        return None
+    emp = (cur.get("company") or {}).get("employees")
+    if not _size_ok(emp, cfg):
+        return None
+    name = (co.get("summary") or {}).get("name") or (cur.get("company") or {}).get("name") or ""
+    d = companies.domain((co.get("link") or {}).get("domain") or (co.get("link") or {}).get("website"))
     if not d or companies.is_ats(d):
         return None
-    return {"company": p["company"], "domain": d, "size": p.get("size", ""), "industries": p["industry"],
-            "signal": f"New {p['contact_title']}, started {p['started'] or 'recently'}", "signal_date": p["started"],
-            "evidence_url": p["linkedin_url"], "role": "", "market": p["industry"],
-            "contact_name": p["contact_name"], "contact_title": p["contact_title"], "linkedin_url": p["linkedin_url"]}
+    industry = ", ".join(co.get("industries") or []) or (co.get("summary") or {}).get("industry") or ""
+    return {"company": name, "domain": d, "size": _band(emp), "industries": industry,
+            "signal": f"New {pos['title']}, started {started}", "signal_date": started,
+            "evidence_url": link.get("linkedin") or "", "role": "", "market": industry,
+            "contact_name": pr["full_name"], "contact_title": pos["title"], "linkedin_url": link.get("linkedin")}
 
 
-def _lookup_domain(name: str, call, budget) -> str:
-    """Company name to domain through the routed search; free tiers answer first."""
-    if not name:
-        return ""
-    budget.add(0.01)
-    try:
-        data, usd = call("treg.companies.search", body={"name": name, "limit": 1}, headers={"X-Treg-Route-Max-Cost": 0.01})
-    except Exception:
-        budget.spent -= 0.01
-        return ""
-    budget.spent -= 0.01 - usd
-    first = name.lower().split()[0]
-    for c in (data.get("output") or {}).get("companies") or []:
-        flat = {**(c.get("company_data") or {}), **c}  # leadocean nests under company_data
-        got = str(flat.get("company_name") or flat.get("name") or "").lower()
-        if got and first not in got:
-            continue  # a different company with a similar name
-        d = companies.domain(flat.get("domain") or flat.get("company_domain") or flat.get("website") or flat.get("primary_domain")
-                             or (flat.get("company_web_address") or {}).get("url"))
-        if d:
-            return d
-    return ""
+def _search(b: dict, call, budget, cfg: dict, today: date) -> list[dict]:
+    budget.add(b["size"] * ROW_USD)
+    data, usd = call(TOOL, body=b)
+    budget.spent -= b["size"] * ROW_USD - usd
+    return [t for t in (parse(r, cfg, today) for r in data.get("content") or []) if t]
 
 
-def find(cfg: dict, call, budget, today: date) -> list[dict]:
-    out, seen = [], set()
-    for p in contactout.search(body(cfg), call, budget):
-        t = _target(p, cfg, call, budget)
-        if t and t["domain"] not in seen:
-            seen.add(t["domain"])
-            out.append(t)
+def _arrivals(cfg: dict, call, budget, today: date) -> list[dict]:
+    snaps = watch.snapshots()
+    if len(snaps) < 2:
+        return []
+    out = []
+    for a in watch.arrivals(watch.read_csv(snaps[-2]), watch.read_csv(snaps[-1])):
+        if a["domain"] in cfg.get("skip", ()):
+            continue
+        got = watch.arrival_detail(a, call, budget)
+        if not got or (months_ago(got["started"], today) or 0) > _months(cfg):
+            continue
+        out.append({"company": a["company"], "domain": a["domain"], "size": "", "industries": "",
+                    "signal": f"New {got['title'] or a['title']}, started {got['started'] or 'between ' + snaps[-2].stem[8:] + ' and ' + snaps[-1].stem[8:]}",
+                    "signal_date": got["started"], "evidence_url": got["linkedin_url"] or "", "role": "", "market": "",
+                    "contact_name": got["name"], "contact_title": got["title"] or a["title"], "linkedin_url": got["linkedin_url"]})
     return out
 
 
+def find(cfg: dict, call, budget, today: date) -> list[dict]:
+    out: dict[str, dict] = {}
+    for t in _arrivals(cfg, call, budget, today) + _search(body(cfg), call, budget, cfg, today):
+        out.setdefault(t["domain"], t)
+    if len(watch.snapshots()) < 2:
+        print("play 2: watch arrivals need two leader snapshots (week mon takes one); AI Ark only this run", file=sys.stderr)
+    return list(out.values())
+
+
 def check(domain: str, cfg: dict, call, budget, today: date) -> dict | None:
-    for p in contactout.search(body(cfg, domain), call, budget, page_size=5):
-        t = _target(p, cfg, call, budget)
-        if t:
-            t["domain"] = domain
-            return t
+    for t in _search({**body(cfg, domain), "size": 5}, call, budget, cfg, today):
+        t["domain"] = domain
+        return t
     return None
