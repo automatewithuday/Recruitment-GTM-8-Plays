@@ -6,7 +6,7 @@ is the contact, so the spine skips the people search and goes straight to email.
 """
 from datetime import date
 
-from .. import companies, contactout
+from .. import companies, config, contactout
 
 NAME = "new boss, new team"
 HELP = "a VP or head of your function who started recently; they are the contact"
@@ -21,10 +21,11 @@ def body(cfg: dict, domain: str | None = None) -> dict:
     if domain:
         b["domain"] = [domain]
     else:
-        if cfg.get("company_size"):
-            b["company_size"] = cfg["company_size"]
-        if cfg.get("country"):
-            b["current_work_location"] = [cfg["country"]]
+        co = config.provider(cfg, "contactout")
+        if co.get("company_size"):
+            b["company_size"] = co["company_size"]
+        if co.get("work_location"):
+            b["current_work_location"] = co["work_location"]
     return b
 
 
@@ -36,8 +37,7 @@ def _target(p: dict, cfg: dict, call, budget) -> dict | None:
     if not p["contact_name"] or not companies.title_matches(p["contact_title"], cfg["leader_titles"]) \
             or companies.title_excluded(p["contact_title"]):
         return None
-    inc = [i.lower() for i in cfg.get("industry_include") or []]
-    if p["industry"] and inc and not any(i in p["industry"].lower() or p["industry"].lower() in i for i in inc):
+    if p["industry"] and not config.in_list(p["industry"], config.provider(cfg, "contactout").get("industry")):
         return None  # a yacht broker with a new CTO is not an engineering ICP
     d = p["domain"] or _lookup_domain(p["company"], call, budget)
     if not d or companies.is_ats(d):

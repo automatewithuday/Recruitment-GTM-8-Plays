@@ -2,12 +2,15 @@
 
 Discovery: hirebase.jobs.search through treg, ROW_USD per row returned (ledger 2026-12-23:
 $0.396 for 100 rows). `days_ago` caps the window and oldest-first sort puts the stale band on
-page 1. Agencies, job-system domains and companies outside the size band are dropped
-client-side; one row per company. Own list: hirebase scoped to the domain, oldest posting.
+page 1. Country goes to hirebase; size band, industries and subindustries (config/icp.yaml,
+hirebase block) are applied to company_data after the call, since hirebase has no server-side
+company filter. Agencies and job-system domains are dropped; one row per company.
+Own list: hirebase scoped to the domain, oldest posting; the agency chose the company, so only
+staleness and description apply.
 """
 from datetime import date, datetime
 
-from .. import companies
+from .. import companies, config
 
 NAME = "stale opening"
 HELP = "career-page posts for your function still live past stale_days"
@@ -23,13 +26,14 @@ def estimate(cfg: dict) -> float:
 
 
 def describe(cfg: dict) -> str:
-    return f"{TOOL} {body(cfg)}"
+    hb = config.provider(cfg, "hirebase")
+    return f"{TOOL} {body(cfg)} then keep size_range in {hb.get('size_range')}, industries {hb.get('industries')}, drop subindustries {(hb.get('subindustries') or {}).get('exclude')}"
 
 
 def body(cfg: dict, page: int = 1) -> dict:
-    return {"job_titles": cfg["job_titles"], "geo_locations": [{"country": cfg["country"]}],
+    return {"job_titles": cfg["job_titles"], "geo_locations": config.provider(cfg, "hirebase")["geo_locations"],
             "exclude_job_board": ["linkedin"], "days_ago": cfg["max_stale_days"],
-            "sort_by": "date_posted", "sort_order": "asc", "limit": PAGE, "page": page}
+            "sort_by": "date_posted", "sort_order": cfg.get("sort_order", "asc"), "limit": PAGE, "page": page}
 
 
 def _age(posted: str, today: date) -> int:
@@ -39,14 +43,17 @@ def _age(posted: str, today: date) -> int:
 def qualifies(job: dict, cfg: dict, today: date) -> str | None:
     """None when the row is a target, else the reason it is dropped."""
     cd = job.get("company_data") or {}
+    hb = config.provider(cfg, "hirebase")
     if cd.get("is_recruiting_agency") or cd.get("is_3rd_party_agency"):
         return "agency"
-    if companies.industry_out(cd.get("industries") or [], cfg):
+    inc = (hb.get("industries") or {}).get("include")
+    if inc and not any(i in inc for i in cd.get("industries") or []):
         return "industry"
-    lo, hi = cfg["employees"]
+    exc = (hb.get("subindustries") or {}).get("exclude") or []
+    if any(s in exc for s in cd.get("subindustries") or []):
+        return "industry"
     size = cd.get("size_range") or {}
-    # the whole band must sit inside [lo, hi]: 11-50 and 2-5000 both leaked through an overlap test
-    if size.get("min") is None or size.get("max") is None or size["min"] < lo or size["max"] > hi:
+    if hb.get("size_range") and f"{size.get('min')}-{size.get('max')}" not in hb["size_range"]:
         return "size"
     if not job.get("date_posted"):
         return "no_date"
@@ -110,11 +117,10 @@ def check(domain: str, cfg: dict, call, budget, today: date) -> dict | None:
     """Own list: hirebase search scoped to the domain, oldest first, titles filtered server-side."""
     jobs = _search(call, budget, {"company_domain": domain, "job_titles": cfg["job_titles"], "exclude_job_board": ["linkedin"],
                                   "sort_by": "date_posted", "sort_order": "asc", "limit": OWN_ROWS, "page": 1}, OWN_ROWS)
-    own = {**cfg, "industries_out": []}  # the agency chose this company: only staleness and description apply
     for j in jobs:
         if companies.domain(j.get("company_link")) != domain:
             j = {**j, "company_link": domain}
-        if qualifies(j, own, today) in (None, "ats_domain", "size"):
+        if qualifies(j, cfg, today) in (None, "ats_domain", "size", "industry"):  # the agency chose this company
             t = target(j, today)
             t["domain"] = domain
             return t

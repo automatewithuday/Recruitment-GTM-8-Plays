@@ -1,59 +1,117 @@
 {
   "slug": "example-us",
   "function": "engineering",
-  "country": "United States",
-  "country_code": "US",
-  "icp": {
-    "who_we_place": "senior backend and platform engineers",
-    "for_whom": "US B2B software companies, 50 to 1000 people, engineering-led",
-    "sizes": "50-1000 (play 3: 50-300, play 5: 10-100, play 8: 50-500)",
-    "geos": "United States",
-    "excluded": "staffing agencies, recruiting firms, HR services",
-    "captured": "2026-12-23"
-  },
-  "industries_out": ["Staffing", "Recruiting", "Human Resources Services"],
-  "employees": [50, 1000],
+  "icp_file": "config/icp.example.yaml",
   "max_companies": 5,
   "phones_on_best": false,
-
   "functions": {
     "engineering": {
-      "job_titles": ["software engineer", "backend engineer", "frontend engineer", "full stack engineer", "data engineer", "devops engineer", "platform engineer"],
-      "contact_titles": ["VP Engineering", "Head of Engineering", "CTO", "Director of Engineering", "Head of Talent"],
-      "leader_titles": ["VP Engineering", "Head of Engineering", "CTO"],
-      "executive_titles": ["CEO", "COO", "Founder"],
-      "recruiter_titles": ["Recruiter", "Talent Acquisition"],
+      "job_titles": [
+        "software engineer",
+        "backend engineer",
+        "frontend engineer",
+        "full stack engineer",
+        "data engineer",
+        "devops engineer",
+        "platform engineer"
+      ],
+      "contact_titles": [
+        "VP Engineering",
+        "Head of Engineering",
+        "CTO",
+        "Director of Engineering",
+        "Head of Talent"
+      ],
+      "leader_titles": [
+        "VP Engineering",
+        "Head of Engineering",
+        "CTO"
+      ],
+      "executive_titles": [
+        "CEO",
+        "COO",
+        "Founder"
+      ],
+      "recruiter_titles": [
+        "Recruiter",
+        "Talent Acquisition"
+      ],
       "talent_role": "backend engineer",
       "talent_query": "senior backend engineers at B2B software companies",
       "talent_location": "Austin, Texas, United States",
-      "talent_keywords": ["python", "go", "kubernetes"],
-      "industry_include": ["Software Development", "IT Services and IT Consulting", "Technology, Information and Internet", "Information Technology & Services", "Computer Software", "Internet"]
+      "talent_keywords": [
+        "python",
+        "go",
+        "kubernetes"
+      ]
     },
     "sales": {
-      "job_titles": ["account executive", "sales development representative", "sales manager", "enterprise account executive"],
-      "contact_titles": ["VP Sales", "Head of Sales", "CRO", "Director of Sales", "Head of Talent"],
-      "leader_titles": ["VP Sales", "Head of Sales", "CRO", "Sales Director"],
-      "executive_titles": ["CEO", "COO", "Founder"],
-      "recruiter_titles": ["Recruiter", "Talent Acquisition"],
+      "job_titles": [
+        "account executive",
+        "sales development representative",
+        "sales manager",
+        "enterprise account executive"
+      ],
+      "contact_titles": [
+        "VP Sales",
+        "Head of Sales",
+        "CRO",
+        "Director of Sales",
+        "Head of Talent"
+      ],
+      "leader_titles": [
+        "VP Sales",
+        "Head of Sales",
+        "CRO",
+        "Sales Director"
+      ],
+      "executive_titles": [
+        "CEO",
+        "COO",
+        "Founder"
+      ],
+      "recruiter_titles": [
+        "Recruiter",
+        "Talent Acquisition"
+      ],
       "talent_role": "SDR",
       "talent_query": "SDRs at B2B software companies",
       "talent_location": "Paris, France",
-      "talent_keywords": ["outbound", "cold calling", "Salesforce"],
-      "industry_include": ["Software Development", "IT Services and IT Consulting", "Technology, Information and Internet", "Financial Services", "Internet"]
+      "talent_keywords": [
+        "outbound",
+        "cold calling",
+        "Salesforce"
+      ]
     }
   },
-
   "plays": {
-    "1": {"company_size": ["51_200", "201_500"]},
-    "2": {"company_size": ["51_200", "201_500"]},
-    "3": {"employees": [50, 300], "growth_pct": 15, "growth_months": 6},
-    "4": {"stale_days": 60, "max_stale_days": 150},
-    "5": {"employees": [10, 100], "min_open_roles": 4},
-    "6": {"stale_days": 0, "max_stale_days": 45, "require_description": true},
-    "7": {"limit": 200, "shortlist": 20},
-    "8": {"employees": [50, 500], "growth_pct": 10, "growth_months": 6}
+    "1": {},
+    "2": {},
+    "3": {
+      "growth_pct": 15,
+      "growth_months": 6
+    },
+    "4": {
+      "stale_days": 60,
+      "max_stale_days": 150
+    },
+    "5": {
+      "min_open_roles": 4
+    },
+    "6": {
+      "stale_days": 0,
+      "max_stale_days": 45,
+      "require_description": true
+    },
+    "7": {
+      "limit": 200,
+      "shortlist": 20
+    },
+    "8": {
+      "growth_pct": 10,
+      "growth_months": 6
+    }
   },
-
   "openers": {
     "1": "Saw your {left_title} moved on. Backfilling the role?",
     "2": "Congrats on the new role at {company}. Building out the team? {offer}",

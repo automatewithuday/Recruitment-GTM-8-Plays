@@ -1,56 +1,63 @@
 ---
-description: First-run interview. Asks the agency who they place and for whom, writes campaign.json with its icp block, then runs the free check. Never runs a play.
+description: First-run interview. Asks the agency who they place and for whom, writes config/icp.yaml (filters in each provider's vocabulary) and campaign.json, then runs the free check. Never runs a play.
 ---
 
-# Setup: the agency's ICP into campaign.json
+# Setup: the agency's ICP into config/icp.yaml and campaign.json
 
-Every play reads campaign.json. This command fills it in from a short interview so no play ever
-runs on a guess. Ask one question at a time, offer the default in brackets, accept a bare Enter
-as the default. Do not run any play from here.
+Every play reads two files. `config/icp.yaml` says who to target, with each filter written in
+the vocabulary of the provider that applies it (hirebase, icypeas, BlitzAPI, ContactOut).
+`campaign.json` holds the copy and thresholds: title sets, openers, offer lines, stale days,
+growth. This command fills both from a short interview so no play ever runs on a guess. Ask one
+question at a time, offer the default in brackets, accept a bare Enter as the default. Do not
+run any play from here.
 
-If campaign.json already exists, read it first and offer each current value as the default.
-Otherwise start from `campaign.example.json`.
+If `config/icp.yaml` has `status: approved`, a hook refuses edits under `config/`: this is a
+health check, not a setup. Run `uv run hiring-signals check` and stop. If the files exist and
+are not approved, read them first and offer each current value as the default. Otherwise start
+from `config/icp.example.yaml` and `campaign.example.json`.
 
 ## The interview, in order
 
-1. **Slug** for run folders, lowercase with dashes, e.g. `acme-us-eng` [from agency name + country + function].
+1. **Slug** for run folders, lowercase with dashes, e.g. `acme-us-eng` [agency + country + function].
 2. **Function you place**: engineering, sales, or another word. engineering and sales have a
-   ready block under `functions`; another word copies the closest block and asks for its
-   `job_titles` (the roles you fill) in step 7.
-3. **HQ country** of the companies you sell to [United States] and its two-letter code [US].
-4. **Company size** band, employees [50 to 1000]. Then ask whether any play should differ:
-   play 3 quiet hiring [50-300], play 5 missing recruiter [10-100], play 8 unposted role [50-500].
-5. **Industries out**, companies you never pitch [Staffing, Recruiting, Human Resources Services].
+   ready block under `functions` in campaign.json; another word copies the closest block and
+   asks for its `job_titles` in step 7.
+3. **HQ country** of the companies you sell to [United States]. Write it four ways in the yaml:
+   hirebase `geo_locations[{country}]`, icypeas `location.include`, BlitzAPI
+   `hq.country_code.include` (two-letter), ContactOut `work_location`.
+4. **Company size**, employees [50 to 1000]. Snap to the providers' buckets and write all four:
+   hirebase `size_range` strings (`51-200`, `201-500`, `501-1000`), icypeas
+   `headcount {">": lo-1, "<": hi+1}`, BlitzAPI `employee_count {min, max}`, ContactOut
+   `company_size` underscore bands (`51_200`). Then per play: play 3 quiet hiring [50-300],
+   play 5 missing recruiter [10-100], play 8 unposted role [50-500], under `plays:`.
+5. **Industries in**, and **industries out** [staffing, recruiting, HR services, defense].
+   hirebase uses `industries` ("Tech, Software & IT Services") plus `subindustries` (the
+   exclude list is where defense goes); icypeas and ContactOut use LinkedIn industry names;
+   BlitzAPI's `industry.include` is matched after the call. Verify an unfamiliar value with
+   `treg catalog get <id>` before writing it, and note the date in the `filters:` comment.
 6. **Who buys**: the titles that own the hire, best first [the function block's `contact_titles`].
-7. **Roles you fill** (`job_titles`) and the one role for the talent map (`talent_role`), its
-   location (`talent_location`) and three keywords (`talent_keywords`).
-8. **One or two proof points**, a placement or a number you can say in an email. Empty is fine.
+7. **Roles you fill** (`job_titles`) and the talent-map role (`talent_role`), its location and
+   three keywords.
+8. **One or two proof points**. Empty is fine.
 9. **Offer lines**: with candidates ["I have {n} profiles ready this week."] and without
    ["We can have a shortlist to you within a week."].
-10. **In one sentence each**: who you place, for whom, and what you turn down. These become the
-    `icp` block, the human-readable version Claude reads before every run.
+10. **In one sentence each**: who you place, for whom, what you turn down → `statement:`.
+11. **Open decisions**: anything they could not answer goes under `open_decisions:` as
+    `DECIDE_n: "..."`. `check` prints them until they are resolved.
 
-## Write campaign.json
+## Write the files
 
-Merge the answers into the example's shape. Add, at the top level:
-
-```json
-"icp": {
-  "who_we_place": "senior backend and platform engineers",
-  "for_whom": "US B2B software companies, 50 to 1000 people, engineering-led",
-  "sizes": "50-1000 (play 3: 50-300, play 5: 10-100, play 8: 50-500)",
-  "geos": "United States",
-  "excluded": "staffing agencies, recruiting firms, HR services, security-cleared roles",
-  "captured": "YYYY-MM-DD"
-}
-```
-
-`captured` is today's date. Keep `candidates_file` as `runs/<slug>-p7/candidates.csv` and
-`suppression_file` as `runs/suppression.csv`. Show the diff against the previous file (or the
-example) before writing, then write it.
+- `config/icp.yaml` in the shape of `config/icp.example.yaml`: `status: proposed`,
+  `approved_by: null`, `statement`, `filters` (dimension → provider → the provider's own keys),
+  `plays` overrides, `checks`, `exclusions`, `open_decisions`. Comment each provider block with
+  the date its vocabulary was verified.
+- `campaign.json` in the shape of `campaign.example.json`, `icp_file: config/icp.yaml`.
+- Show the diff against the previous files (or the examples) before writing, then write.
 
 ## Finish
 
-Run `uv run hiring-signals check campaign.json` and show its output. If it fails on treg,
-point at `treg login` or `treg topup`. If it passes, say the next step is
-`/play7` (the talent map) or `/play4 5` (the cheapest signal play), and stop.
+Run `uv run hiring-signals check campaign.json` and show its output. If it fails on treg, point
+at `treg login` or `treg topup`. Tell the owner: when the values are right, set
+`status: approved`, `approved_by` and `approved_at` in `config/icp.yaml` by hand; from then on
+Claude proposes changes and never edits `config/`. Then say the next step is `/play7` (the
+talent map) or `/play4 5` (the cheapest signal play), and stop.

@@ -8,7 +8,7 @@ Pitch the founder.
 """
 from datetime import date
 
-from .. import companies, spine
+from .. import companies, config, spine
 
 NAME = "missing recruiter"
 HELP = "companies with several open roles and no recruiter; pitch the founder"
@@ -22,11 +22,10 @@ def estimate(cfg: dict) -> float:
 
 
 def body(cfg: dict) -> dict:
-    lo, hi = cfg["employees"]
+    bz = config.provider(cfg, "blitzapi")
     return {"job": {"title": {"include": cfg["job_titles"]}, "min_per_company": cfg["min_open_roles"],
                     "date_posted": {"last_days": cfg.get("posted_within_days", 60)}},
-            "company": {"employee_count": {"min": lo, "max": hi}, "is_agency": False,
-                        "hq": {"country_code": {"include": [cfg.get("country_code", "US")]}}},
+            "company": {"employee_count": bz["employee_count"], "is_agency": False, "hq": bz["hq"]},
             "max_results": PAGE}
 
 
@@ -57,7 +56,7 @@ def find(cfg: dict, call, budget, today: date) -> list[dict]:
         d = companies.domain(c.get("domain") or c.get("website"))
         if n < cfg["min_open_roles"] or not d or companies.is_ats(d) or d in cfg.get("skip", ()):
             continue
-        if companies.industry_out([c.get("industry") or ""], cfg):
+        if not config.in_list(c.get("industry"), (config.provider(cfg, "blitzapi").get("industry") or {}).get("include")):  # BlitzAPI has no documented industry filter
             continue
         emp = c.get("employees_on_linkedin")
         if emp and n > 3 * emp:

@@ -4,7 +4,7 @@ pitch the leader that role would report to, with one agreed candidate in hand.
 """
 from datetime import date
 
-from .. import companies
+from .. import companies, config
 
 NAME = "unposted role"
 HELP = "growing companies with no posting for your candidate's role; pitch the team lead"
@@ -15,7 +15,7 @@ def estimate(cfg: dict) -> float:
 
 
 def describe(cfg: dict) -> str:
-    return f"icypeas growth>={cfg['growth_pct']}% {cfg['employees']} people, then no posting for {cfg['talent_role']!r}"
+    return f"icypeas growth>={cfg['growth_pct']}% {config.provider(cfg, 'icypeas')}, then no posting for {cfg['talent_role']!r}"
 
 
 def _target(c: dict, growth, cfg: dict) -> dict:

@@ -1,6 +1,8 @@
 """Shared company helpers: domain hygiene, one company's jobs, growth lists."""
 from urllib.parse import urlparse
 
+from . import config
+
 # job systems that hirebase sometimes reports as the employer's domain
 ATS_DOMAINS = {"icims.com", "greenhouse.io", "lever.co", "ashbyhq.com", "workable.com", "smartrecruiters.com",
                "myworkdayjobs.com", "jobvite.com", "bamboohr.com", "breezy.hr", "applytojob.com", "recruitee.com",
@@ -18,11 +20,6 @@ def domain(link: str | None) -> str:
 
 def is_ats(d: str) -> bool:
     return d in ATS_DOMAINS or any(d.endswith("." + a) for a in ATS_DOMAINS)
-
-
-def industry_out(industries: list[str], cfg: dict) -> bool:
-    outs = [o.lower() for o in cfg.get("industries_out") or []]
-    return any(o in (i or "").lower() for i in industries for o in outs)
 
 
 _SYN = [("vice president", "vp"), ("chief technology officer", "cto"), ("chief revenue officer", "cro"),
@@ -82,16 +79,11 @@ GROWTH_ROW_USD = 0.00038
 
 
 def growth_list(cfg: dict, call, budget, size: int = 100) -> list[dict]:
-    """Companies in the size band that grew headcount, from icypeas ($0.00038 a row)."""
-    lo, hi = cfg["employees"]
-    q = {"headcount": {">": lo - 1, "<": hi + 1},
+    """Companies that grew headcount, from icypeas ($0.00038 a row). Location, headcount and industry come
+    straight from config/icp.yaml's icypeas blocks, in icypeas's own vocabulary."""
+    q = {**config.provider(cfg, "icypeas"),
          "headcountGrowth": {"min": cfg["growth_pct"], "timespan": f"{cfg.get('growth_months', 6)}months"},
-         "location": {"include": [cfg["country"]]},
          "type": {"exclude": ["Government Agency", "Nonprofit", "Educational", "Self-Employed", "Self-Owned"]}}
-    if cfg.get("industry_include"):
-        q["industry"] = {"include": cfg["industry_include"]}
-    if cfg.get("industries_out"):
-        q.setdefault("industry", {})["exclude"] = cfg["industries_out"]
     budget.add(size * GROWTH_ROW_USD)
     data, _ = call("icypeas.companies.search", body={"query": q, "pagination": {"size": size}})
     out = []

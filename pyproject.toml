@@ -4,7 +4,9 @@ version = "0.1.0"
 description = "Find companies that are hiring, qualify them, find the buyer, draft the pitch"
 readme = "README.md"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "pyyaml>=6.0.5",
+]
 
 [project.scripts]
 hiring-signals = "hiring_signals.cli:main"

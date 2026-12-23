@@ -22,9 +22,15 @@ its own treg account and its own campaign.json.
 ## Before the first run
 
 `/setup` interviews the agency (who they place, for whom, sizes, geos, exclusions, titles,
-proof points, offer lines) and writes campaign.json, including its `icp` block. `check` fails
-without that block; no play runs on an empty ICP. Then run play 7 for the first talent map,
-speak to the shortlist, mark `agreed`.
+proof points, offer lines) and writes two files. `config/icp.yaml`: who to target, every filter
+in the vocabulary of the provider that applies it (hirebase `size_range` strings, icypeas
+`headcount {">", "<"}`, BlitzAPI `employee_count`, ContactOut `51_200` bands), plus per-play
+overrides, checks, exclusions and open decisions. `campaign.json`: the copy and thresholds
+(title sets, openers, offer lines, stale days, growth). `check` fails without the yaml; no play
+runs on an empty ICP. When the owner sets `status: approved` in the yaml, a hook
+(`.claude/hooks/config-lock.sh`) refuses every edit under `config/`: propose, with the rows a
+change would move, and the owner edits. Then run play 7 for the first talent map, speak to the
+shortlist, mark `agreed`.
 
 ## Commands
 
@@ -55,12 +61,16 @@ already in any `runs/*/plays.csv` or in `runs/suppression.csv` are never pitched
 ## Rules for Claude Code in this repo
 
 - Always dry-run first (`--budget 0`), then ask before any run whose worst case is over $1.
-- Never run a play before `/setup` has written campaign.json with its `icp` block.
+- Never run a play before `/setup` has written `config/icp.yaml` and campaign.json.
+- A filter is written once, in the provider's own vocabulary, in `config/icp.yaml`. Code reads
+  `config.provider(cfg, "<provider>")` and spreads it into the call; it never converts an
+  abstract band into a provider's spelling. New provider: add its block to the yaml and the
+  example, verify with `treg catalog get <id>`, date the comment.
 - Never claim candidates. `candidates_ready` is the count of rows in candidates.csv with
   `agreed` set to yes for that role. Zero changes the offer line to "a shortlist within a week".
 - Never send. Hand the CSV to the agency to load into their sending tool after reading it.
-- Thresholds, ICP bands, titles and openers live in campaign.json. Propose a change there;
-  do not hard-code one.
+- ICP filters live in `config/icp.yaml`; thresholds, titles and openers in campaign.json.
+  Propose a change there; do not hard-code one.
 - Flags in the CSV mean read before use: `off_domain` (email on another company's domain),
   `invalid`, `no_contact`, `no_email`, `error` (a treg call failed for that row), `budget` (run stopped at the cap).
 - Python only through `uv run`. Secrets never printed. Tests: `uv run pytest -q`.
@@ -85,7 +95,9 @@ src/hiring_signals/
   companies.py  domain hygiene, title matching, jobs per domain, growth list, workforce
   contactout.py ContactOut rows (plays 1 and 2)
   llm.py        Sonnet through `claude -p`, batches of 5 (plays 6 and 7)
-  config.py     campaign.json loader; for_play() flattens it for one play
+  config.py     campaign.json + config/icp.yaml loader; for_play() flattens for one play; provider() one provider's filters
   plays/        p1_empty_seat ... p8_unposted_role: NAME, HELP, estimate, describe, find, check
+config/         icp.example.yaml (tracked), icp.yaml (the agency's, ignored)
 .claude/commands/ setup, play1 ... play8, week, talent-map: the prompts that drive the commands
+.claude/hooks/  config-lock.sh: refuses edits under config/ once the ICP is approved
 ```

@@ -9,11 +9,11 @@ TODAY = date(2026, 12, 9)
 CFG = config.for_play(config.load(Path(__file__).parent.parent / "campaign.example.json"), 4)
 
 
-def job(company, link, posted, lo=51, hi=200, agency=False, industries=("Tech",)):
+def job(company, link, posted, lo=51, hi=200, agency=False, industries=("Tech, Software & IT Services",), sub=()):
     return {"job_title": "Software Engineer", "date_posted": posted, "company_name": company, "company_link": link,
             "application_link": f"https://jobs.example/{company}", "description": "We need Go.",
             "company_data": {"size_range": {"min": lo, "max": hi}, "is_recruiting_agency": agency,
-                             "is_3rd_party_agency": False, "industries": list(industries)}}
+                             "is_3rd_party_agency": False, "industries": list(industries), "subindustries": list(sub)}}
 
 
 JOBS = [job("Zombie", "zombie.com", "2011-06-06"),                 # kept: old, inside band (days_ago caps server-side)
@@ -23,7 +23,9 @@ JOBS = [job("Zombie", "zombie.com", "2011-06-06"),                 # kept: old, 
         job("Acme", "https://www.acme.com/", "2026-08-01"),          # kept, domain normalised
         job("Acme", "acme.com", "2026-09-01"),                       # dropped: same company
         job("Fresh", "fresh.com", "2026-11-20"),                      # dropped: under 60 days
-        job("Steampunk", "icims.com", "2026-08-01")]                  # dropped: job-system domain, not the employer
+        job("Steampunk", "icims.com", "2026-08-01"),                   # dropped: job-system domain, not the employer
+        job("Prime", "prime.com", "2026-08-01", sub=("Defense Manufacturing",)),  # dropped: defense subindustry
+        job("Small", "small.com", "2026-08-01", 11, 50)]               # dropped: 11-50 is not a band in the ICP
 
 
 def fake_call(tool, params=None, body=None, headers=None):
@@ -44,6 +46,7 @@ def fake_call(tool, params=None, body=None, headers=None):
 def test_pick_filters_and_dedupes():
     got = p4.pick(JOBS, CFG, TODAY)
     assert [r["domain"] for r in got] == ["zombie.com", "acme.com"]
+    assert {p4.qualifies(j, CFG, TODAY) for j in JOBS[-2:]} == {"industry", "size"}
     assert got[1]["days_live"] == 130 and got[1]["signal_date"] == "2026-08-01"
 
 

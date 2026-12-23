@@ -79,7 +79,7 @@ def fake(tool, params=None, body=None, headers=None):
     if tool == "hirebase.jobs.search":
         return {"jobs": [{"job_title": "Backend Engineer", "date_posted": "2026-11-20", "company_name": "Descr", "company_link": "descr.com",
                           "application_link": "https://x", "description": "You will own our Go services on Kubernetes.",
-                          "company_data": {"size_range": {"min": 51, "max": 200}, "industries": ["Tech"]}}]}, 0.0015
+                          "company_data": {"size_range": {"min": 51, "max": 200}, "industries": ["Tech, Software & IT Services"]}}]}, 0.0015
     if tool == "companyenrich.companies.workforce":
         return {"observedEmployeeCount": 120, "history": [{"date": f"2026-{m:02d}-01", "observedEmployeeCount": c} for m, c in [(5, 100), (6, 100), (7, 105), (8, 110), (9, 115), (10, 118), (11, 120)]]}, 0.0098
     raise AssertionError(tool)

@@ -1,0 +1,52 @@
+# ICP for <agency>. Owned by <name>: propose changes, never edit silently. Written by /setup from the interview.
+# Every filter is written in the provider's own vocabulary, so the search is what the provider can actually apply.
+# Verify a block against `treg catalog get <id>` when a provider changes; note the date.
+status: proposed          # proposed | approved. Once approved, a hook refuses edits under config/: propose instead.
+approved_by: null
+approved_at: null
+
+statement:
+  who_we_place: senior backend and platform engineers
+  for_whom: US B2B software companies, 50 to 1000 people, engineering-led
+  turn_down: staffing agencies, defense and cleared work, retail
+
+filters:   # provider vocab verified 2026-12-23
+  country:
+    hirebase:   { geo_locations: [{ country: United States }] }
+    icypeas:    { location: { include: [United States] } }
+    blitzapi:   { hq: { country_code: { include: [US] } } }
+    contactout: { work_location: [United States] }
+  headcount:    # ICP 50-1000; nearest bucket edges 51 and 1000
+    hirebase:   { size_range: ["51-200", "201-500", "501-1000"] }     # the row's size_range must be one of these
+    icypeas:    { headcount: { ">": 49, "<": 1001 } }
+    blitzapi:   { employee_count: { min: 50, max: 1000 } }
+    contactout: { company_size: ["51_200", "201_500", "501_1000"] }   # quoted: unquoted 51_200 is the YAML integer 51200
+  industry:
+    hirebase:                                                        # applied to company_data after the call
+      industries:    { include: ["Tech, Software & IT Services"] }
+      subindustries: { exclude: [Defense Manufacturing, Military, Homeland Security, Defense & Civil Protection, Aerospace Manufacturing] }
+    icypeas:
+      industry: { include: [Software Development, IT Services and IT Consulting, Technology, Information and Internet, Computer Software, Internet],
+                  exclude: [Staffing and Recruiting, Human Resources Services] }
+    blitzapi:   { industry: { include: [Software, Information Technology] } }   # after the call: no documented industry key
+    contactout: { industry: [Computer Software, Information Technology & Services, Internet] }   # after the call, on the row's company
+
+plays:   # per-play overrides, same shape; a dimension not listed keeps the filters above
+  "3": { headcount: { icypeas: { headcount: { ">": 49, "<": 301 } } } }
+  "5": { headcount: { blitzapi: { employee_count: { min: 10, max: 100 } } } }
+  "8": { headcount: { icypeas: { headcount: { ">": 49, "<": 501 } } } }
+
+checks:   # judgement per row, before any paid person or email step (the code applies these)
+  - id: not_agency
+    rule: Not a staffing, recruiting or 3rd-party agency (hirebase flags; BlitzAPI is_agency; size-to-postings ratio)
+  - id: own_domain
+    rule: The posting's company link is the employer's own domain, not a job system
+  - id: not_defense
+    rule: Company is not in a defense subindustry (hirebase subindustries exclude above)
+
+exclusions:
+  - Staffing, recruiting, HR services
+  - Job boards and job systems reported as the employer
+  - Defense primes and cleared work
+
+open_decisions: {}

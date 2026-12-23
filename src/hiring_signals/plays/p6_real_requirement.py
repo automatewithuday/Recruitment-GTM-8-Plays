@@ -1,7 +1,7 @@
 """Play 6, the real requirement: a live post with its description.
 
-Same finder as play 4 but any age and description required (hirebase rows carry
-it at no extra cost). Sonnet names the one skill the hire depends on; the opener
+Same finder as play 4 but newest first, any age inside max_stale_days, description required
+(hirebase rows carry it at no extra cost). Sonnet names the one skill the hire depends on; the opener
 names it. Candidates come from the talent map, never invented.
 """
 from datetime import date
@@ -22,7 +22,7 @@ def describe(cfg: dict) -> str:
 
 
 def _cfg(cfg: dict) -> dict:
-    return {**cfg, "require_description": True}
+    return {**cfg, "require_description": True, "sort_order": "desc"}  # newest first (Uday, 2026-12-23): the post is fresh when read
 
 
 def _with_skill(targets: list[dict], cfg: dict) -> list[dict]:

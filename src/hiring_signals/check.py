@@ -51,7 +51,14 @@ def run(config_path: str = "campaign.json") -> int:
     try:
         cfg = config.load(config_path)
         line(True, f"{config_path} · slug {cfg['slug']} · function {cfg['function']} · plays {', '.join(sorted(cfg['plays'], key=int))}")
-        line(True, f"icp · {config.icp_line(cfg)} · captured {cfg['icp'].get('captured') or '?'}")
+        icp = cfg["icp"]
+        line(True, f"{cfg['icp_path']} · {config.icp_line(cfg)} · providers {', '.join(sorted({p for d in icp['filters'].values() for p in d}))}")
+        if icp.get("status") == "approved":
+            print(f"ok    icp approved by {icp.get('approved_by') or '?'} {icp.get('approved_at') or ''}".rstrip())
+        else:
+            print("warn  icp status: proposed → the owner sets status: approved, approved_by and approved_at in the yaml; config/ locks after that")
+        for k, v in (icp.get("open_decisions") or {}).items():
+            print(f"warn  {k}: {v}")
     except (SystemExit, FileNotFoundError, json.JSONDecodeError) as e:
         line(False, f"{config_path}: {e}", "cp campaign.example.json campaign.json, then /setup")
     return 0 if ok else 1

@@ -7,7 +7,7 @@ tracks also comes back empty. Own list: CompanyEnrich workforce history for grow
 """
 from datetime import date
 
-from .. import companies
+from .. import companies, config
 
 NAME = "quiet hiring"
 HELP = "companies that grew headcount with no job posts; pitch the CEO or COO"
@@ -20,7 +20,7 @@ def estimate(cfg: dict) -> float:
 
 
 def describe(cfg: dict) -> str:
-    return f"icypeas.companies.search growth>={cfg['growth_pct']}% over {cfg.get('growth_months', 6)} months, {cfg['employees']} people, {cfg['country']}"
+    return f"icypeas.companies.search growth>={cfg['growth_pct']}% over {cfg.get('growth_months', 6)} months, {config.provider(cfg, 'icypeas')}"
 
 
 def _no_jobs_cheap(domain: str, call, budget) -> bool:

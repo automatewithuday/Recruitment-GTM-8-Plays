@@ -16,7 +16,7 @@ own [treg](https://treg.to) account (one login, many providers, priced per call)
 is sent: the output is a CSV you read, then load into your sending tool.
 
 This repo is a template: every agency runs its own copy on its own treg account and its own
-`campaign.json`. Nothing here is specific to one agency.
+`config/icp.yaml` and `campaign.json`. Nothing here is specific to one agency.
 
 The play structure follows Michel Lieben's article "How to Get Recruiting Clients With
 Claude Code (8 Plays You Can Copy)".
@@ -31,12 +31,17 @@ Claude Code (8 Plays You Can Copy)".
    [github.com/automatewithuday/Recruitment-GTM-8-Plays](https://github.com/automatewithuday/Recruitment-GTM-8-Plays)
    (or `git clone https://github.com/automatewithuday/Recruitment-GTM-8-Plays.git`), then
    `uv sync` in your copy.
-4. In Claude Code, `/setup`: a ten-question interview (who you place, for whom, sizes, geos,
-   exclusions, titles, proof points, offer lines) that writes `campaign.json`, including its
-   `icp` block. Or `cp campaign.example.json campaign.json` and edit it by hand. Nothing in
-   the code carries a threshold; no play runs without the `icp` block.
+4. In Claude Code, `/setup`: an interview (who you place, for whom, sizes, geos, exclusions,
+   titles, proof points, offer lines) that writes two files. `config/icp.yaml` is who you
+   target, with every filter in the vocabulary of the provider that applies it (hirebase size
+   buckets, icypeas headcount ranges, BlitzAPI employee counts, ContactOut `51_200` bands), so
+   the search is what the provider can actually run. `campaign.json` is the copy and the
+   thresholds: title sets, openers, offer lines, stale days, growth. Or copy
+   `config/icp.example.yaml` and `campaign.example.json` and edit by hand. Nothing in the code
+   carries a threshold; no play runs without the yaml. When the values are right, set
+   `status: approved` in the yaml: from then on Claude proposes changes and never edits `config/`.
 5. `uv run hiring-signals check`: confirms the treg CLI, your sign-in and balance, Claude Code,
-   campaign.json and its ICP. Free.
+   both config files and any open ICP decisions. Free.
 6. Dry run: `uv run hiring-signals play4 campaign.json --budget 0`. It prints the search and
    the worst-case cost and spends nothing.
 7. First real run: `uv run hiring-signals play4 campaign.json --budget 1 --max 5`, then read

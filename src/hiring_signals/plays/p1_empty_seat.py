@@ -7,7 +7,7 @@ events for that domain.
 """
 from datetime import date, timedelta
 
-from .. import companies, contactout
+from .. import companies, config, contactout
 from .p2_new_boss import _lookup_domain
 
 NAME = "empty seat"
@@ -19,11 +19,12 @@ def estimate(cfg: dict) -> float:
 
 
 def body(cfg: dict) -> dict:
+    co = config.provider(cfg, "contactout")
     b = {"past_job_title": cfg["leader_titles"], "recently_changed_jobs": True}
-    if cfg.get("company_size"):
-        b["company_size"] = cfg["company_size"]
-    if cfg.get("country"):
-        b["past_work_location"] = [cfg["country"]]
+    if co.get("company_size"):
+        b["company_size"] = co["company_size"]
+    if co.get("work_location"):
+        b["past_work_location"] = co["work_location"]
     return b
 
 
