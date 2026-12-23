@@ -11,12 +11,12 @@ its own treg account and its own campaign.json.
 - All eight plays built, tested with fakes (`uv run pytest -q`), run live on 5 companies each.
   Play 3 (quiet hiring) is the thinnest: expect 1 hit per 20 to 40 screened.
 - treg calls go through `treg --json call` with an Idempotency-Key per call (a timeout retry
-  replays free). Person and email steps run Pro; play 7 runs Flash.
+  replays free). Person, email and play 7 run Flash; email finds carry verification.
 - Route benchmark 2026-12-23 (`hiring-signals routes`, 10 US tech domains, engineering titles):
   both routes found the same 5 companies, 4 of 5 the same person, every email `valid`.
   Pro $0.0166 per valid email, Flash+verify $0.0114 (Pro's rerun partly hit treg's archive
-  discount; on 5 never-seen domains the first pass was Pro $0.037 vs Flash $0.011). Decision
-  on moving person/email to Flash+verify is open; plays still run Pro.
+  discount; on 5 never-seen domains the first pass was Pro $0.037 vs Flash $0.011). Plays moved
+  to Flash+verify the same day.
 - Play 4 live 2026-12-23: 5 companies, $0.351, 4 valid emails, 1 `off_domain`.
 
 ## Before the first run
@@ -65,10 +65,10 @@ already in any `runs/*/plays.csv` or in `runs/suppression.csv` are never pitched
   `invalid`, `no_contact`, `no_email`, `error` (a treg call failed for that row), `budget` (run stopped at the cap).
 - Python only through `uv run`. Secrets never printed. Tests: `uv run pytest -q`.
 - LLM steps (plays 6 and 7) run Sonnet through `claude -p`, `llm.MODEL`. No Haiku.
-- treg routes: bare `treg.<capability>` ids run Pro and stay that way wherever the person found gets
-  emailed. Play 7 (`treg.people.search:flash`) is the only Flash route in a play. `routes` is the
-  one place both routes run on the same input, to measure. `treg.py` sends an Idempotency-Key on
-  every call; never add a retry that bypasses it.
+- treg routes: person and email steps run `:flash` with `X-Treg-Route-Verify: true`
+  (`spine.PEOPLE`, `spine.EMAIL`), decided 2026-12-23 from the routes benchmark; play 7 runs
+  `:flash` too. Only `valid` verdicts are sent to. `routes` is the one place Pro runs, to
+  re-measure. `treg.py` sends an Idempotency-Key on every call; never add a retry that bypasses it.
 - Price constants (`ROW_USD`, `*_CAP`) are reservations; every call settles to the charge treg
   reports. When a dry run and `treg balance` disagree, fix the constant from the ledger.
 

@@ -7,6 +7,10 @@ from . import companies
 
 PERSON_CAP = 0.02   # USD ceiling per people.search call; free tiers usually answer first
 EMAIL_CAP = 0.05    # USD ceiling per email find, verification included
+# Flash+verify since 2026-12-23: the routes benchmark found the same people as Pro at a third of the cost per valid
+# email; X-Treg-Route-Verify keeps every address checked. `hiring-signals routes` re-measures this.
+PEOPLE = "treg.people.search:flash"
+EMAIL = "treg.people.email.find:flash"
 
 COLUMNS = ["play", "company", "domain", "size", "industries", "signal", "signal_date", "role", "evidence_url",
            "contact_name", "contact_title", "linkedin_url", "email", "email_verified",
@@ -34,7 +38,7 @@ def person(domain: str, titles: list[str], call, budget, company: str | None = N
     """First hit down the title preference list whose title and employer both match. Each call capped at PERSON_CAP."""
     for t in titles:
         budget.add(PERSON_CAP)
-        data, usd = call("treg.people.search", body={"company_domain": domain, "title": t, "limit": 3},  # Pro: this person gets emailed
+        data, usd = call(PEOPLE, body={"company_domain": domain, "title": t, "limit": 3},
                          headers={"X-Treg-Route-Max-Cost": PERSON_CAP, "X-Treg-Route-Strict-Filters": 1})
         budget.spent -= PERSON_CAP - usd  # settle the reservation to what was charged
         for p in (data.get("output") or {}).get("people") or []:
@@ -50,7 +54,7 @@ def email(domain: str, who: dict, call, budget) -> dict:
     budget.add(EMAIL_CAP)
     body = {"linkedin_url": who["linkedin_url"]} if who.get("linkedin_url") else {"domain": domain, "full_name": who["contact_name"]}
     body.setdefault("domain", domain)
-    data, usd = call("treg.people.email.find", body=body,
+    data, usd = call(EMAIL, body=body,
                      headers={"X-Treg-Route-Max-Cost": EMAIL_CAP, "X-Treg-Route-Verify": "true", "X-Treg-Route-Domain-Match": "strict"})
     budget.spent -= EMAIL_CAP - usd
     out = data.get("output") or {}

@@ -47,7 +47,7 @@ def fake(tool, params=None, body=None, headers=None):
         return {"profiles": CO_PROFILES}, 0.04
     if tool == "treg.companies.search":
         return {"output": {"companies": [{"domain": "harborlabs.example"}]}}, 0.0
-    if tool == "treg.people.search":
+    if tool == "treg.people.search":  # suffix stripped above
         if body.get("q"):
             return {"output": {"people": [{"name": "Alice A", "title": "Senior Software Engineer", "company": "NinjaOne",
                                            "title_since": "2024-10-01", "location": "Austin", "profile_url": "https://linkedin.com/in/alice", "summary": "python go"},
@@ -166,7 +166,7 @@ def test_person_rejects_other_company_and_flags_off_domain_email():
     from hiring_signals import spine
 
     def call(tool, params=None, body=None, headers=None):
-        if tool == "treg.people.search":
+        if tool.split(":")[0] == "treg.people.search":
             return {"output": {"people": [{"name": "Wrong Co", "title": "VP Engineering", "company": "Cygnvs"},
                                           {"name": "Right One", "title": "VP Engineering", "company": "CiraSync"}]}}, 0.0
         return {"output": {"email": "x@other.com"}, "_treg": {"domain_match": False, "verification": {"verdict": "valid"}}}, 0.004

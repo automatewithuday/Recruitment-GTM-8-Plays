@@ -61,11 +61,12 @@ estimate, asks before spending over $1, runs, and shows the rows.
 Costs are what the live tests spent on 10 Dec 2026 (play 4: 23 Dec 2026). Every treg call carries a price ceiling
 and every run a budget cap; a run stops at the cap and keeps what it has.
 
-Routes: the person and email steps run treg's Pro route (best providers first, every email
-checked before it comes back), because that person gets emailed. Play 7 runs the Flash route
-(cheaper providers first, no check): nobody is emailed from the talent map, Sonnet scores it
-and you speak to each person. Every call carries an idempotency key, so a retry after a
-timeout replays the stored answer instead of paying twice.
+Routes: every people and email step runs treg's Flash route (cheaper providers first) with
+verification on each email find, so only `valid` addresses reach the CSV. A benchmark on
+23 Dec 2026 (`uv run hiring-signals routes`) found the same people as the Pro route at about a
+third of the cost per valid email; run it again on your own domains before trusting that for
+your market. Every call carries an idempotency key, so a retry after a timeout replays the
+stored answer instead of paying twice.
 
 ## Your own list
 

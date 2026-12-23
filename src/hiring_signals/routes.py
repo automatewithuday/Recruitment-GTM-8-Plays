@@ -8,7 +8,7 @@ from . import spine
 from .budget import BudgetExceeded
 from .treg import TregError, _key
 
-ROUTES = {"pro": "", "flash": ":flash"}  # suffix on every treg.<capability> id
+ROUTES = {"pro": ":pro", "flash": ":flash"}  # suffix on every treg.<capability> id, replacing the one spine uses
 COLUMNS = ["domain", "route", "contact_name", "contact_title", "email", "email_verified", "usd", "error"]
 
 
@@ -30,7 +30,7 @@ def _routed(call, suffix: str, spent: list[float], salt: str):
     verification. The idempotency key is salted so a play's earlier call on the same domain is not replayed free,
     which would show Pro at $0 (seen 2026-12-23)."""
     def c(tool, params=None, body=None, headers=None):
-        tool = tool + suffix if tool.startswith("treg.") else tool
+        tool = tool.split(":")[0] + suffix if tool.startswith("treg.") else tool
         headers = {**(headers or {}), "Idempotency-Key": _key(tool + salt, params, body)}
         data, usd = call(tool, params, body, headers)
         spent.append(usd)
