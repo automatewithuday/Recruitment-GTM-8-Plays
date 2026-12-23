@@ -24,6 +24,10 @@ its own treg account and its own campaign.json.
   `apollo.people.enrich` ($0.026) confirms each one and gives the name. ContactOut and the
   PredictLeads feed were dropped from discovery after a live probe (year-level dates, 1 usable
   row in 5). Executives first under `ceo_under_employees`; phone on valid rows when `phones_on_best`.
+- Play 2 probe 2026-12-23 (5 ContactOut rows, $0.10, 86 match the ICP): every row dates its roles by year only;
+  2 of 5 were real new leaders (US, 2026 start), 3 were triggered by a side role added this year or sat
+  outside the US despite the location filter. Fixed the same day: the ICP industry list now goes to ContactOut
+  in the call (its profiles label industry in LinkedIn's newer words, so the local re-check dropped every row).
 - Fallback catalogs checked 2026-12-23: Signalbase is on none of treg, Monid or Deepline.
   Deepline has Crunchbase / Intellizence executive-change search (own key only) and FullEnrich
   (0.35-4.9 credits a result); treg's `people.phone.find` does the same waterfall for ~$0.02.

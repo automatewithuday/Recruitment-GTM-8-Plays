@@ -171,3 +171,14 @@ def test_person_rejects_other_company_and_flags_off_domain_email():
     who = spine.person("cirasync.com", ["VP Engineering"], call, Budget(1), company="CiraSync")
     assert who["contact_name"] == "Right One"
     assert spine.email("cirasync.com", who, call, Budget(1))["email_verified"] == "off_domain"
+
+
+def test_play2_industry_goes_to_contactout_not_local():
+    """2026-12-23 probe: ContactOut labels profiles "IT Services and IT Consulting", not the filter word
+    "Information Technology & Services"; a local re-check dropped every live row."""
+    c = cfg(2)
+    assert p2.body(c)["industry"] == config.provider(c, "contactout")["industry"]
+    p = contactout.parse({"linkedin_url": "https://www.linkedin.com/in/x", "full_name": "Jo New", "title": "Vice President of Engineering",
+                          "company": {"name": "OneView", "domain": "oneview.example", "industry": "IT Services and IT Consulting"},
+                          "experience": ["Vice President of Engineering at OneView in 2026 - Present"]})
+    assert p2._target(p, c, fake, Budget(1)) is not None

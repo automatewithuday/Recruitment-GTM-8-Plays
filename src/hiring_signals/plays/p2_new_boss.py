@@ -26,6 +26,8 @@ def body(cfg: dict, domain: str | None = None) -> dict:
             b["company_size"] = co["company_size"]
         if co.get("work_location"):
             b["current_work_location"] = co["work_location"]
+        if co.get("industry"):
+            b["industry"] = co["industry"]  # ContactOut applies it; its profiles label industry in LinkedIn's newer words, so no local re-check
     return b
 
 
@@ -37,8 +39,6 @@ def _target(p: dict, cfg: dict, call, budget) -> dict | None:
     if not p["contact_name"] or not companies.title_matches(p["contact_title"], cfg["leader_titles"]) \
             or companies.title_excluded(p["contact_title"]):
         return None
-    if p["industry"] and not config.in_list(p["industry"], config.provider(cfg, "contactout").get("industry")):
-        return None  # a yacht broker with a new CTO is not an engineering ICP
     d = p["domain"] or _lookup_domain(p["company"], call, budget)
     if not d or companies.is_ats(d):
         return None
