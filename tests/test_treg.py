@@ -56,3 +56,11 @@ def test_old_cli_without_json_raises(monkeypatch):
     monkeypatch.setattr(subprocess, "run", lambda argv, **k: R('{"output": {}}', "treg: charged $0.004"))
     with pytest.raises(treg.TregError, match="treg update"):
         treg.call("treg.people.search", body={"q": "x"})
+
+
+def test_caller_idempotency_key_wins(monkeypatch):
+    seen = []
+    monkeypatch.setattr(subprocess, "run", lambda argv, **k: (seen.append(argv), R(_line({"output": {}})))[1])
+    treg.call("treg.people.search", body={"company_domain": "a.com"}, headers={"Idempotency-Key": "mine"})
+    keys = [h for h in seen[0] if h.startswith("Idempotency-Key: ")]
+    assert keys == ["Idempotency-Key: mine"]

@@ -32,6 +32,7 @@ def test_title_synonyms():
     assert companies.title_matches("Chief Technology Officer", ["CTO"])
     assert not companies.title_matches("VP Sales", ["VP Engineering"])
     assert not companies.title_matches("Recruiter", ["Head of Talent"])
+    assert companies.title_excluded("Chief of Staff to the CTO")
 
 
 def test_contactout_parse_strings():

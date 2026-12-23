@@ -39,3 +39,15 @@ def test_routes_cli_dry_run_and_estimate(tmp_path, monkeypatch, capsys):
     assert cli.run_routes(A, config.load(Path(__file__).parent.parent / "campaign.example.json"), fake, TODAY) == 0
     out = capsys.readouterr().out
     assert "2 domains" in out and f"${routes.estimate(CFG, 2):.2f}" in out and "dry run" in out
+
+
+def test_routes_salt_idempotency_key(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    keys = []
+
+    def spy(tool, params=None, body=None, headers=None):
+        keys.append(headers["Idempotency-Key"])
+        return fake(tool, params, body, headers)
+    routes.run(CFG, ["acme.com"], Budget(1), spy, TODAY)
+    from hiring_signals.treg import _key
+    assert keys and _key("treg.people.search", None, {"company_domain": "acme.com", "title": CFG["contact_titles"][0], "limit": 3}) not in keys

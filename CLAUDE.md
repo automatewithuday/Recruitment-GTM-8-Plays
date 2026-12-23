@@ -12,8 +12,12 @@ its own treg account and its own campaign.json.
   Play 3 (quiet hiring) is the thinnest: expect 1 hit per 20 to 40 screened.
 - treg calls go through `treg --json call` with an Idempotency-Key per call (a timeout retry
   replays free). Person and email steps run Pro; play 7 runs Flash.
-- Route benchmark (`hiring-signals routes`): not yet run. Pro vs Flash+verify cost per valid
-  email goes here once measured.
+- Route benchmark 2026-12-23 (`hiring-signals routes`, 10 US tech domains, engineering titles):
+  both routes found the same 5 companies, 4 of 5 the same person, every email `valid`.
+  Pro $0.0166 per valid email, Flash+verify $0.0114 (Pro's rerun partly hit treg's archive
+  discount; on 5 never-seen domains the first pass was Pro $0.037 vs Flash $0.011). Decision
+  on moving person/email to Flash+verify is open; plays still run Pro.
+- Play 4 live 2026-12-23: 5 companies, $0.351, 4 valid emails, 1 `off_domain`.
 
 ## Before the first run
 

@@ -36,7 +36,8 @@ def norm_title(title: str | None) -> str:
     return " ".join(w for w in t.split() if w != "of")
 
 
-EXCLUDE_WORDS = ("fractional", "interim", "former", "advisor", "adviser", "retired", "ex ", "field cto", "assistant")
+EXCLUDE_WORDS = ("fractional", "interim", "former", "advisor", "adviser", "retired", "ex ", "field cto", "assistant",
+                 "chief of staff")  # "Chief of Staff to the CTO" matched CTO on 2026-12-23
 
 
 def title_excluded(title: str | None) -> bool:

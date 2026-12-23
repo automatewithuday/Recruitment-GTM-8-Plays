@@ -6,7 +6,7 @@ from pathlib import Path
 
 from . import spine
 from .budget import BudgetExceeded
-from .treg import TregError
+from .treg import TregError, _key
 
 ROUTES = {"pro": "", "flash": ":flash"}  # suffix on every treg.<capability> id
 COLUMNS = ["domain", "route", "contact_name", "contact_title", "email", "email_verified", "usd", "error"]
@@ -25,10 +25,14 @@ def newest_plays_csv() -> str | None:
     return str(found[-1]) if found else None
 
 
-def _routed(call, suffix: str, spent: list[float]):
-    """call() that appends the route suffix to routed ids and records every charge. spine.email already asks for verification."""
+def _routed(call, suffix: str, spent: list[float], salt: str):
+    """call() that appends the route suffix to routed ids and records every charge. spine.email already asks for
+    verification. The idempotency key is salted so a play's earlier call on the same domain is not replayed free,
+    which would show Pro at $0 (seen 2026-12-23)."""
     def c(tool, params=None, body=None, headers=None):
-        data, usd = call(tool + suffix if tool.startswith("treg.") else tool, params, body, headers)
+        tool = tool + suffix if tool.startswith("treg.") else tool
+        headers = {**(headers or {}), "Idempotency-Key": _key(tool + salt, params, body)}
+        data, usd = call(tool, params, body, headers)
         spent.append(usd)
         return data, usd
     return c
@@ -36,15 +40,17 @@ def _routed(call, suffix: str, spent: list[float]):
 
 def run(cfg: dict, domains: list[str], budget, call, today: date) -> list[dict]:
     rows: list[dict] = []
+    salt = f"|routes|{today:%Y-%m-%d}"
     for d in domains:
         for name, suffix in ROUTES.items():
             spent: list[float] = []
             row = {"domain": d, "route": name, "usd": 0.0, "error": ""}
+            c = _routed(call, suffix, spent, salt)
             try:
-                who = spine.person(d, cfg["contact_titles"], call=_routed(call, suffix, spent), budget=budget)
+                who = spine.person(d, cfg["contact_titles"], call=c, budget=budget)
                 if who:
                     row.update(who)
-                    row.update(spine.email(d, who, _routed(call, suffix, spent), budget))
+                    row.update(spine.email(d, who, c, budget))
             except TregError as e:
                 row["error"] = str(e)[:120]
             except BudgetExceeded:

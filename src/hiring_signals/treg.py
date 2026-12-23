@@ -30,7 +30,7 @@ def call(tool: str, params: dict | None = None, body: dict | None = None,
         argv += ["-p", f"{k}={v}"]
     if body is not None:
         argv += ["--data", json.dumps(body)]
-    for k, v in {**(headers or {}), "Idempotency-Key": _key(tool, params, body)}.items():
+    for k, v in {"Idempotency-Key": _key(tool, params, body), **(headers or {})}.items():  # a caller's key wins (routes salts its own)
         argv += ["-H", f"{k}: {v}"]
     r = subprocess.run(argv, capture_output=True, text=True)
     if r.returncode != 0 and "Timeout" in r.stderr:

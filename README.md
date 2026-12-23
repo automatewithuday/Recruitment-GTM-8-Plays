@@ -52,13 +52,13 @@ estimate, asks before spending over $1, runs, and shows the rows.
 | 1 Empty seat | A leader of your function left | The senior leader still there, or the CEO | ContactOut recent job changes, past title | about $0.35 |
 | 2 New boss | A new VP started in the last 3 months | The new VP | ContactOut recent job changes, current title | about $0.20 |
 | 3 Quiet hiring | Headcount up, zero posts | CEO or COO | icypeas growth list, PredictLeads confirms zero openings | $0.50 to $1.50, few hits |
-| 4 Stale opening | Post live past 60 days | Department head | hirebase career-page index | about $0.50 |
+| 4 Stale opening | Post live past 60 days | Department head | hirebase career-page index | about $0.35 |
 | 5 Missing recruiter | 4+ roles, nobody in talent | Founder | BlitzAPI companies by jobs, people search for recruiter titles | about $0.25 |
 | 6 Real requirement | Post with full description | Hiring manager | hirebase, Sonnet names the core skill | about $0.25 |
 | 7 Talent map | none, the bench | Candidates | treg people search (Flash route), Sonnet scores | $0.03 to $4 per map |
 | 8 Unposted role | Growing, no post for your candidate's role | Team lead | icypeas growth list, jobs search | about $0.30 |
 
-Costs are what the live tests spent on 10 Dec 2026. Every treg call carries a price ceiling
+Costs are what the live tests spent on 10 Dec 2026 (play 4: 23 Dec 2026). Every treg call carries a price ceiling
 and every run a budget cap; a run stops at the cap and keeps what it has.
 
 Routes: the person and email steps run treg's Pro route (best providers first, every email
