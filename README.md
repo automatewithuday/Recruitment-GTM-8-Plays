@@ -24,7 +24,10 @@ Claude Code (8 Plays You Can Copy)".
    (Claude Code runs the Sonnet steps in plays 6 and 7 and the `/play` commands).
 2. Install and sign in to treg: `curl -fsSL https://treg.to/install.sh | sh`, then `treg login`
    and `treg topup`. $10 covers a 5-company test of every play.
-3. Click "Use this template" on GitHub (or clone this repo), then `uv sync` in your copy.
+3. Click "Use this template" on
+   [github.com/automatewithuday/Recruitment-GTM-8-Plays](https://github.com/automatewithuday/Recruitment-GTM-8-Plays)
+   (or `git clone https://github.com/automatewithuday/Recruitment-GTM-8-Plays.git`), then
+   `uv sync` in your copy.
 4. `cp campaign.example.json campaign.json` and edit it: your slug, country, the function you
    place (engineering and sales are filled in), the size bands per play, your openers, your
    offer lines. Nothing in the code carries a threshold.
