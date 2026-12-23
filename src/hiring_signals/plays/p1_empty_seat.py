@@ -98,8 +98,8 @@ def _leaves(cfg: dict, call, budget, today: date) -> list[dict]:
                 continue
         except ValueError:
             continue
-        rel = ((ev.get("relationships") or {}).get("company1") or {}).get("data") or {}
-        co = cos.get(rel.get("id"), {})
+        rels = ev.get("relationships") or {}  # live feed 2026-12-23: leaves events link the company as company2, some as company1
+        co = next((cos[r["data"]["id"]] for k in ("company1", "company2") for r in [rels.get(k) or {}] if (r.get("data") or {}).get("id") in cos), {})
         d = companies.domain(co.get("domain"))
         if not d or companies.is_ats(d):
             continue

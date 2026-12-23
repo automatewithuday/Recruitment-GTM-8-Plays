@@ -68,7 +68,7 @@ def fake(tool, params=None, body=None, headers=None):
     if tool == "predictleads.news.discover":
         return {"data": [{"attributes": {"category": "leaves", "job_title": "VP Engineering", "effective_date": "2026-11-28",
                                          "summary": "Jo Left leaves Acme as VP Engineering"},
-                          "relationships": {"company1": {"data": {"id": "c1", "type": "company"}}}},
+                          "relationships": {"company2": {"data": {"id": "c1", "type": "company"}}}},
                          {"attributes": {"category": "leaves", "job_title": "VP Engineering", "effective_date": "2026-06-01"},
                           "relationships": {"company1": {"data": {"id": "c2", "type": "company"}}}}],
                 "included": [{"id": "c1", "type": "company", "attributes": {"domain": "acme.example", "company_name": "Acme"}},
