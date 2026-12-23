@@ -16,6 +16,8 @@ Draft a short note that congratulates them and offers 3 profiles for their team,
 
 ## How to run it
 
+First run of the day: `uv run hiring-signals check` (free) confirms the treg CLI, sign-in, balance and campaign.json.
+
 1. Parse `$ARGUMENTS`: a number is the company count (`--max`), a two-letter or full country
    name goes into campaign.json's `country`/`country_code` only if the user asks to change it,
    a function name (engineering, sales, ...) must exist under `functions` in campaign.json, and a

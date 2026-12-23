@@ -9,8 +9,11 @@ requirement, your bench is ready, the role is not posted yet.
 
 Every play runs the same four steps: spot the signal, find the person who feels the gap,
 get a verified work email, write an opener that names the signal. Data comes through your
-own [treg](https://treg.dev) account (one login, many providers, priced per call). Nothing
+own [treg](https://treg.to) account (one login, many providers, priced per call). Nothing
 is sent: the output is a CSV you read, then load into your sending tool.
+
+This repo is a template: every agency runs its own copy on its own treg account and its own
+`campaign.json`. Nothing here is specific to one agency.
 
 The play structure follows Michel Lieben's article "How to Get Recruiting Clients With
 Claude Code (8 Plays You Can Copy)".
@@ -19,15 +22,17 @@ Claude Code (8 Plays You Can Copy)".
 
 1. Install [uv](https://docs.astral.sh/uv/) and [Claude Code](https://claude.com/claude-code)
    (Claude Code runs the Sonnet steps in plays 6 and 7 and the `/play` commands).
-2. Install and sign in to treg: `pip install treg && treg login`, then `treg topup`. $10 covers
-   a 5-company test of every play.
-3. Clone this repo, then `uv sync`.
+2. Install and sign in to treg: `curl -fsSL https://treg.to/install.sh | sh`, then `treg login`
+   and `treg topup`. $10 covers a 5-company test of every play.
+3. Click "Use this template" on GitHub (or clone this repo), then `uv sync` in your copy.
 4. `cp campaign.example.json campaign.json` and edit it: your slug, country, the function you
    place (engineering and sales are filled in), the size bands per play, your openers, your
    offer lines. Nothing in the code carries a threshold.
-5. Dry run: `uv run hiring-signals play4 campaign.json --budget 0`. It prints the search and
+5. `uv run hiring-signals check`: confirms the treg CLI, your sign-in and balance, Claude Code,
+   and campaign.json. Free.
+6. Dry run: `uv run hiring-signals play4 campaign.json --budget 0`. It prints the search and
    the worst-case cost and spends nothing.
-6. First real run: `uv run hiring-signals play4 campaign.json --budget 1 --max 5`, then read
+7. First real run: `uv run hiring-signals play4 campaign.json --budget 1 --max 5`, then read
    `runs/<slug>-p4/plays.csv`.
 
 Or, inside Claude Code: `/play4 5`, `/play1`, `/week mon`. Each command dry-runs, shows the
@@ -43,11 +48,17 @@ estimate, asks before spending over $1, runs, and shows the rows.
 | 4 Stale opening | Post live past 60 days | Department head | hirebase career-page index | about $0.20 |
 | 5 Missing recruiter | 4+ roles, nobody in talent | Founder | BlitzAPI companies by jobs, people search for recruiter titles | about $0.25 |
 | 6 Real requirement | Post with full description | Hiring manager | hirebase, Sonnet names the core skill | about $0.25 |
-| 7 Talent map | none, the bench | Candidates | treg people search, Sonnet scores | $0.03 to $4 per map |
+| 7 Talent map | none, the bench | Candidates | treg people search (Flash route), Sonnet scores | $0.03 to $4 per map |
 | 8 Unposted role | Growing, no post for your candidate's role | Team lead | icypeas growth list, jobs search | about $0.30 |
 
 Costs are what the live tests spent on 10 Dec 2026. Every treg call carries a price ceiling
 and every run a budget cap; a run stops at the cap and keeps what it has.
+
+Routes: the person and email steps run treg's Pro route (best providers first, every email
+checked before it comes back), because that person gets emailed. Play 7 runs the Flash route
+(cheaper providers first, no check): nobody is emailed from the talent map, Sonnet scores it
+and you speak to each person. Every call carries an idempotency key, so a retry after a
+timeout replays the stored answer instead of paying twice.
 
 ## Your own list
 

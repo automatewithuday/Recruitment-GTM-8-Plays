@@ -1,0 +1,58 @@
+"""The treg wrapper against a faked `treg --json call`."""
+import json
+import subprocess
+
+import pytest
+
+from hiring_signals import treg
+
+
+class R:
+    def __init__(self, stdout="", stderr="", rc=0):
+        self.stdout, self.stderr, self.returncode = stdout, stderr, rc
+
+
+def _line(result, status=200, micro=4000, call_id="c1"):
+    return json.dumps({"result": result, "_treg": {"http_status": status, "call_id": call_id, "charged_micro": micro}})
+
+
+def test_parses_json_line_and_charge(monkeypatch):
+    seen = []
+    monkeypatch.setattr(subprocess, "run", lambda argv, **k: (seen.append(argv), R(_line({"output": {"email": "a@b.com"}, "_treg": {"route_variant": "pro"}})))[1])
+    data, usd = treg.call("treg.people.email.find", body={"domain": "b.com", "full_name": "A B"}, headers={"X-Treg-Route-Max-Cost": 0.05})
+    assert data["output"]["email"] == "a@b.com" and usd == 0.004
+    assert seen[0][:3] == ["treg", "--json", "call"] and "X-Treg-Route-Max-Cost: 0.05" in seen[0]
+    assert treg.last_call_id == "c1"
+    key = [h for h in seen[0] if h.startswith("Idempotency-Key: ")]
+    assert len(key) == 1 and len(key[0].split(": ")[1]) == 32
+
+
+def test_idempotency_key_stable_for_same_body_and_differs_otherwise():
+    a = treg._key("treg.people.search", None, {"company_domain": "x.com", "title": "CTO"})
+    b = treg._key("treg.people.search", None, {"title": "CTO", "company_domain": "x.com"})
+    c = treg._key("treg.people.search:flash", None, {"title": "CTO", "company_domain": "x.com"})
+    assert a == b != c
+
+
+def test_timeout_retries_once_with_same_argv(monkeypatch):
+    calls = []
+
+    def run(argv, **k):
+        calls.append(argv)
+        return R("", "read Timeout", 1) if len(calls) == 1 else R(_line({"ok": 1}, micro=0))
+
+    monkeypatch.setattr(subprocess, "run", run)
+    assert treg.call("treg.companies.jobs", body={"domain": "x.com"}) == ({"ok": 1}, 0.0)
+    assert len(calls) == 2 and calls[0] == calls[1]
+
+
+def test_treg_refusal_raises_with_message(monkeypatch):
+    monkeypatch.setattr(subprocess, "run", lambda argv, **k: R(_line({"error": "route_max_cost", "message": "ceiling 0.02 too low"}, status=402, micro=0), rc=1))
+    with pytest.raises(treg.TregError, match="402 ceiling 0.02 too low"):
+        treg.call("treg.people.search", body={"q": "x"})
+
+
+def test_old_cli_without_json_raises(monkeypatch):
+    monkeypatch.setattr(subprocess, "run", lambda argv, **k: R('{"output": {}}', "treg: charged $0.004"))
+    with pytest.raises(treg.TregError, match="treg update"):
+        treg.call("treg.people.search", body={"q": "x"})

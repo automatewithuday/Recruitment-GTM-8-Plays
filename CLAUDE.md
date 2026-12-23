@@ -18,6 +18,7 @@ uv run hiring-signals play7 campaign.json --budget 2                    # talent
 uv run hiring-signals play8 campaign.json --budget 1 --max 5            # unposted role
 uv run hiring-signals week mon|wed|fri campaign.json --budget 3         # 1-3 · 4-6 · 7-8
 uv run hiring-signals import-shortlist shortlist.csv --role "..." --into runs/<slug>/candidates.csv  # recruiter-pipeline shortlist in
+uv run hiring-signals check [campaign.json]                             # treg CLI, sign-in, balance, claude, config; free
 ```
 
 Flags on every play: `--budget USD` (0 = dry run, prints the search and the worst-case cost,
@@ -40,12 +41,17 @@ stage is cached in that folder. Domains already in any `runs/*/plays.csv` or in
 - Flags in the CSV mean read before use: `off_domain` (email on another company's domain),
   `invalid`, `no_contact`, `no_email`, `error` (a treg call failed for that row), `budget` (run stopped at the cap).
 - Python only through `uv run`. Secrets never printed. Tests: `uv run pytest -q`.
+- treg routes: bare `treg.<capability>` ids run Pro and stay that way wherever the person found gets
+  emailed. Play 7 (`treg.people.search:flash`) is the only Flash route. `treg.py` sends an
+  Idempotency-Key on every call; never add a retry that bypasses it.
 
 ## Layout
 
 ```
 src/hiring_signals/
-  cli.py        subcommands built from plays.MODULES
+  cli.py        subcommands built from plays.MODULES, plus check and import-shortlist
+  check.py      setup check: treg CLI version, sign-in, balance, claude on PATH, campaign.json
+  treg.py       `treg --json call` wrapper: exact charge, call id, idempotency key, route notes
   runner.py     targets -> person -> email -> opener -> csv, cache, dedup, suppression
   spine.py      person(), email(), opener(), write_csv()  (steps 2 to 4 of every play)
   companies.py  domain hygiene, title matching, jobs per domain, growth list, workforce

@@ -24,7 +24,7 @@ def estimate(cfg: dict) -> float:
 
 
 def describe(cfg: dict) -> str:
-    return f"treg.people.search q={cfg['talent_query']!r} location={cfg['talent_location']!r} keywords={cfg['talent_keywords']} limit={cfg['limit']}"
+    return f"treg.people.search:flash q={cfg['talent_query']!r} location={cfg['talent_location']!r} keywords={cfg['talent_keywords']} limit={cfg['limit']}"
 
 
 def _person(p: dict) -> dict:
@@ -49,7 +49,9 @@ def run(cfg: dict, budget, call, today: date) -> list[dict]:
             budget.add(cap)
             body = {"q": f"{cfg['talent_query']} in {cfg['talent_location']}", "location": cfg["talent_location"],
                     "keywords": cfg["talent_keywords"], "limit": page, **({"cursor": cursor} if cursor else {})}
-            data, usd = call("treg.people.search", body=body, headers={"X-Treg-Route-Max-Cost": cap})
+            # Flash: cheaper providers first, no contact check. Nobody is emailed from this list; Sonnet scores it
+            # and the agency speaks to each person. Strict filters drop rows from another state or country.
+            data, usd = call("treg.people.search:flash", body=body, headers={"X-Treg-Route-Max-Cost": cap, "X-Treg-Route-Strict-Filters": 1})
             budget.spent -= cap - usd
             out = data.get("output") or {}
             got = [_person(p) for p in out.get("people") or []]

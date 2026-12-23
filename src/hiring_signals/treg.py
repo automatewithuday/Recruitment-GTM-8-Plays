@@ -1,32 +1,57 @@
-"""Thin wrapper over the authenticated `treg` CLI. JSON on stdout, charge on stderr."""
-import json
-import re
-import subprocess
+"""Thin wrapper over the authenticated `treg` CLI, through `treg --json call`.
 
-_CHARGE = re.compile(r"charged \$([0-9.]+)")
+Stdout is one line: {"result": <provider body>, "_treg": {"http_status", "call_id", "charged_micro"}}.
+Routed ids (treg.<capability>) run Treg Router Pro by default; `:flash` picks the cheaper route.
+Every call carries an Idempotency-Key from its inputs, so the timeout retry replays free.
+"""
+import hashlib
+import json
+import subprocess
+import sys
+
+last_call_id: str | None = None  # ponytail: the latest call id, for `treg mark`/`feedback` by hand; no plumbing
 
 
 class TregError(RuntimeError):
     pass
 
 
+def _key(tool: str, params: dict | None, body: dict | None) -> str:
+    raw = json.dumps([tool, params or {}, body or {}], sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(raw.encode()).hexdigest()[:32]
+
+
 def call(tool: str, params: dict | None = None, body: dict | None = None,
          headers: dict | None = None) -> tuple[dict, float]:
     """GET with params, or POST with a JSON body. Returns (json, usd charged)."""
-    argv = ["treg", "call", tool]
+    global last_call_id
+    argv = ["treg", "--json", "call", tool]
     for k, v in (params or {}).items():
         argv += ["-p", f"{k}={v}"]
     if body is not None:
         argv += ["--data", json.dumps(body)]
-    for k, v in (headers or {}).items():
+    for k, v in {**(headers or {}), "Idempotency-Key": _key(tool, params, body)}.items():
         argv += ["-H", f"{k}: {v}"]
     r = subprocess.run(argv, capture_output=True, text=True)
     if r.returncode != 0 and "Timeout" in r.stderr:
-        r = subprocess.run(argv, capture_output=True, text=True)  # one retry; the CLI read timed out
-    if r.returncode != 0:
-        raise TregError(r.stderr.strip()[-500:] or r.stdout.strip()[-500:])
-    m = _CHARGE.search(r.stderr)
-    data = json.loads(r.stdout)
-    if isinstance(data, dict) and data.get("error"):  # provider 4xx arrives with rc 0
+        r = subprocess.run(argv, capture_output=True, text=True)  # same key: a replay, not a second charge
+    out = r.stdout.strip()
+    if not out.startswith('{"result"'):
+        if r.returncode != 0 and not out:
+            raise TregError(r.stderr.strip()[-500:])
+        raise TregError(f"treg CLI too old for --json (run `treg update`): {out[:200] or r.stderr.strip()[-200:]}")
+    j = json.loads(out)
+    tr = j.get("_treg") or {}
+    last_call_id = tr.get("call_id")
+    data = j.get("result")
+    status = tr.get("http_status") or 200
+    if status >= 400:
+        msg = data.get("message") or data.get("detail") or data.get("error") if isinstance(data, dict) else data
+        raise TregError(f"{tool}: {status} {msg}")
+    if isinstance(data, dict) and data.get("error"):  # provider 4xx arrives inside a 200
         raise TregError(f"{tool}: {data['error']}")
-    return data, float(m.group(1)) if m else 0.0
+    inner = (data.get("_treg") or {}) if isinstance(data, dict) else {}  # route variant rides in a header only, not here
+    notes = [k for k in ("incomplete", "ignored_filters", "strict_filtered") if inner.get(k)]
+    if notes:
+        print(f"treg {tool}: " + " ".join(f"{k}={inner[k]}" for k in notes), file=sys.stderr)
+    return data, (tr.get("charged_micro") or 0) / 1e6

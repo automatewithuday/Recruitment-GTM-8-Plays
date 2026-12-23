@@ -34,8 +34,8 @@ def person(domain: str, titles: list[str], call, budget, company: str | None = N
     """First hit down the title preference list whose title and employer both match. Each call capped at PERSON_CAP."""
     for t in titles:
         budget.add(PERSON_CAP)
-        data, usd = call("treg.people.search", body={"company_domain": domain, "title": t, "limit": 3},
-                         headers={"X-Treg-Route-Max-Cost": PERSON_CAP})
+        data, usd = call("treg.people.search", body={"company_domain": domain, "title": t, "limit": 3},  # Pro: this person gets emailed
+                         headers={"X-Treg-Route-Max-Cost": PERSON_CAP, "X-Treg-Route-Strict-Filters": 1})
         budget.spent -= PERSON_CAP - usd  # settle the reservation to what was charged
         for p in (data.get("output") or {}).get("people") or []:
             name = _first(p, "full_name", "name")
@@ -57,7 +57,7 @@ def email(domain: str, who: dict, call, budget) -> dict:
     tr = data.get("_treg") or {}
     ver = tr.get("verification") or {}
     verdict = ver.get("verdict") or ("provider" if out.get("verified") else "")
-    if out.get("email") and tr.get("domain_match") is False:
+    if out.get("email") and (tr.get("domain_match") is False or tr.get("outcome") == "weak"):
         verdict = "off_domain"  # the finder's best answer sits on another company's domain: read before sending
     return {"email": out.get("email"), "email_verified": verdict}
 

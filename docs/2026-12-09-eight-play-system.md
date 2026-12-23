@@ -146,7 +146,7 @@ jobspipe; play 3's cheap hirebase check adds nothing, PredictLeads is the real c
 - Output: `runs/plays-<play>-<date>/plays.csv` with columns: play, company, domain, size, hq, signal, signal_date, evidence_url, role, contact_name, contact_title, email, email_verified, phone, opener, candidates_ready, flags.
 - Build order: play 4 (cheapest, no watchlist), then 2, then 1, then 7, then 3, 5, 8, 6.
 
-## Open for Uday
+## Open questions
 
 1. Which function first (engineering is the config default; the article's examples are sales).
 2. ICP bands: size, HQ countries, industries out (drop staffing agencies by default).

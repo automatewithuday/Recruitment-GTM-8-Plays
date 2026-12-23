@@ -1,6 +1,7 @@
 """hiring-signals play1..play8 campaign.json --budget N [--yes] [--max N] [--companies FILE]
 hiring-signals talent-map  (= play7)      hiring-signals week mon|wed|fri campaign.json --budget N
 hiring-signals import-shortlist shortlist.csv --role "ServiceNow GRC Architect" --into runs/<slug>/candidates.csv
+hiring-signals check [campaign.json]      treg CLI, sign-in, balance, claude, config: free
 
 --budget 0 is a dry run: prints what the play would search and the worst-case cost,
 spends nothing. Each stage is cached under runs/<slug>-p<N>/ so a rerun is free.
@@ -9,7 +10,7 @@ import argparse
 import sys
 from datetime import date
 
-from . import config, env, plays, runner, spine, treg
+from . import check, config, env, plays, runner, spine, treg
 from .budget import Budget, BudgetExceeded
 
 
@@ -63,7 +64,11 @@ def main(argv=None) -> int:
     w = sub.add_parser("week", help="mon: plays 1-3 · wed: 4-6 · fri: 7-8")
     w.add_argument("day", choices=list(plays.WEEK))
     common(w)
+    c = sub.add_parser("check", help="treg CLI, sign-in, balance, claude on PATH, campaign.json; spends nothing")
+    c.add_argument("config", nargs="?", default="campaign.json")
     a = ap.parse_args(argv)
+    if a.cmd == "check":
+        return check.run(a.config)
     if a.cmd == "import-shortlist":
         n = runner.import_shortlist(a.shortlist, a.role, a.into)
         print(f"{n} candidates added to {a.into} · mark agreed=yes after speaking to each")

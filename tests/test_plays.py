@@ -41,6 +41,7 @@ def test_contactout_parse_strings():
 
 
 def fake(tool, params=None, body=None, headers=None):
+    tool = tool.split(":")[0]  # :flash and :pro route suffixes
     if tool == contactout.TOOL:
         return {"profiles": CO_PROFILES}, 0.04
     if tool == "treg.companies.search":

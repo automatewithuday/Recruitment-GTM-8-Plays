@@ -27,6 +27,7 @@ JOBS = [job("Zombie", "zombie.com", "2011-06-06"),                 # kept: old, 
 
 
 def fake_call(tool, params=None, body=None, headers=None):
+    tool = tool.split(":")[0]  # :flash and :pro route suffixes
     if tool == p4.TOOL and not body.get("company_domain"):
         return {"jobs": JOBS}, 0.0015 * len(JOBS)
     if tool == "treg.people.search":
