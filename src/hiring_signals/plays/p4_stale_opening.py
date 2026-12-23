@@ -1,9 +1,9 @@
 """Play 4, the stale opening: a career-page post still live after `stale_days`.
 
-Discovery: hirebase.jobs.search through treg, $0.0015 per row. `days_ago` caps the
-window and oldest-first sort puts the stale band on page 1. Agencies, job-system
-domains and companies outside the size band are dropped client-side; one row per company.
-Own list: treg.companies.jobs per domain, oldest matching posting.
+Discovery: hirebase.jobs.search through treg, ROW_USD per row returned (ledger 2026-12-23:
+$0.396 for 100 rows). `days_ago` caps the window and oldest-first sort puts the stale band on
+page 1. Agencies, job-system domains and companies outside the size band are dropped
+client-side; one row per company. Own list: hirebase scoped to the domain, oldest posting.
 """
 from datetime import date, datetime
 
@@ -12,12 +12,18 @@ from .. import companies
 NAME = "stale opening"
 HELP = "career-page posts for your function still live past stale_days"
 TOOL = "hirebase.jobs.search"
-PAGE = 100  # rows per call; the whole price dial
-ROW_USD = 0.0015
+PAGE = 50  # rows per call; the whole price dial. 50 rows gave 8 companies in the 50-1000 band on 2026-12-23
+PAGES = 2  # second page only when the first did not fill max_companies
+ROW_USD = 0.00396
+OWN_ROWS = 5  # own list: oldest few postings at one domain
 
 
 def estimate(cfg: dict) -> float:
-    return PAGE * ROW_USD
+    return PAGES * PAGE * ROW_USD
+
+
+def describe(cfg: dict) -> str:
+    return f"{TOOL} {body(cfg)}"
 
 
 def body(cfg: dict, page: int = 1) -> dict:
@@ -39,7 +45,8 @@ def qualifies(job: dict, cfg: dict, today: date) -> str | None:
         return "industry"
     lo, hi = cfg["employees"]
     size = cd.get("size_range") or {}
-    if size.get("min") is None or size["min"] > hi or (size.get("max") is not None and size["max"] < lo):
+    # the whole band must sit inside [lo, hi]: 11-50 and 2-5000 both leaked through an overlap test
+    if size.get("min") is None or size.get("max") is None or size["min"] < lo or size["max"] > hi:
         return "size"
     if not job.get("date_posted"):
         return "no_date"
@@ -82,29 +89,32 @@ def pick(jobs: list[dict], cfg: dict, today: date) -> list[dict]:
     return list(out.values())
 
 
-def find(cfg: dict, call, budget, today: date, pages: int = 1) -> list[dict]:
+def _search(call, budget, body_: dict, rows: int) -> list[dict]:
+    budget.add(rows * ROW_USD)
+    data, usd = call(TOOL, body=body_)
+    budget.spent -= rows * ROW_USD - usd  # settle the reservation to what was charged
+    return data.get("jobs") or []
+
+
+def find(cfg: dict, call, budget, today: date, pages: int = PAGES) -> list[dict]:
     jobs: list[dict] = []
     for p in range(1, pages + 1):
-        budget.add(PAGE * ROW_USD)
-        data, _ = call(TOOL, body=body(cfg, p))
-        jobs += data.get("jobs") or []
-        if len(pick(jobs, cfg, today)) >= cfg["max_companies"] or not data.get("jobs"):
+        got = _search(call, budget, body(cfg, p), PAGE)
+        jobs += got
+        if len(pick(jobs, cfg, today)) >= cfg["max_companies"] or not got:
             break
     return pick(jobs, cfg, today)
 
 
 def check(domain: str, cfg: dict, call, budget, today: date) -> dict | None:
     """Own list: hirebase search scoped to the domain, oldest first, titles filtered server-side."""
-    n = 20
-    budget.add(n * ROW_USD)
-    data, usd = call(TOOL, body={"company_domain": domain, "job_titles": cfg["job_titles"], "exclude_job_board": ["linkedin"],
-                                 "sort_by": "date_posted", "sort_order": "asc", "limit": n, "page": 1})
-    budget.spent -= n * ROW_USD - usd
-    own = {**cfg, "employees": [1, 10 ** 7], "industries_out": []}  # the agency chose this company; only staleness and description apply
-    for j in data.get("jobs") or []:
+    jobs = _search(call, budget, {"company_domain": domain, "job_titles": cfg["job_titles"], "exclude_job_board": ["linkedin"],
+                                  "sort_by": "date_posted", "sort_order": "asc", "limit": OWN_ROWS, "page": 1}, OWN_ROWS)
+    own = {**cfg, "industries_out": []}  # the agency chose this company: only staleness and description apply
+    for j in jobs:
         if companies.domain(j.get("company_link")) != domain:
             j = {**j, "company_link": domain}
-        if qualifies(j, own, today) in (None, "ats_domain"):
+        if qualifies(j, own, today) in (None, "ats_domain", "size"):
             t = target(j, today)
             t["domain"] = domain
             return t

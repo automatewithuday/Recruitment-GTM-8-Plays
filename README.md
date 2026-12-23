@@ -40,7 +40,7 @@ Claude Code (8 Plays You Can Copy)".
 6. Dry run: `uv run hiring-signals play4 campaign.json --budget 0`. It prints the search and
    the worst-case cost and spends nothing.
 7. First real run: `uv run hiring-signals play4 campaign.json --budget 1 --max 5`, then read
-   `runs/<slug>-p4/plays.csv`.
+   `runs/<slug>-p4-<date>/plays.csv`.
 
 Or, inside Claude Code: `/play4 5`, `/play1`, `/week mon`. Each command dry-runs, shows the
 estimate, asks before spending over $1, runs, and shows the rows.
@@ -52,7 +52,7 @@ estimate, asks before spending over $1, runs, and shows the rows.
 | 1 Empty seat | A leader of your function left | The senior leader still there, or the CEO | ContactOut recent job changes, past title | about $0.35 |
 | 2 New boss | A new VP started in the last 3 months | The new VP | ContactOut recent job changes, current title | about $0.20 |
 | 3 Quiet hiring | Headcount up, zero posts | CEO or COO | icypeas growth list, PredictLeads confirms zero openings | $0.50 to $1.50, few hits |
-| 4 Stale opening | Post live past 60 days | Department head | hirebase career-page index | about $0.20 |
+| 4 Stale opening | Post live past 60 days | Department head | hirebase career-page index | about $0.50 |
 | 5 Missing recruiter | 4+ roles, nobody in talent | Founder | BlitzAPI companies by jobs, people search for recruiter titles | about $0.25 |
 | 6 Real requirement | Post with full description | Hiring manager | hirebase, Sonnet names the core skill | about $0.25 |
 | 7 Talent map | none, the bench | Candidates | treg people search (Flash route), Sonnet scores | $0.03 to $4 per map |
@@ -80,7 +80,7 @@ domain instead of discovering companies, then finds the person and the email.
 
 ## What a run produces
 
-`runs/<slug>-p<N>/plays.csv`: play, company, domain, size, industries, signal, signal_date,
+`runs/<slug>-p<N>-<date>/plays.csv`: play, company, domain, size, industries, signal, signal_date,
 role, evidence_url, contact_name, contact_title, linkedin_url, email, email_verified, opener,
 candidates_ready, flags.
 

@@ -27,7 +27,7 @@ First run of the day: `uv run hiring-signals check` (free) confirms the treg CLI
 2. Dry run first and show the line it prints (the search body and the worst-case cost):
    `uv run hiring-signals play5 campaign.json --budget 0 [--max N] [--companies FILE]`
 3. If the worst case is over $1, ask before spending. Then run with `--budget <cap> --yes`.
-4. Read `runs/<slug>-p5/plays.csv` and show the rows as a table: company, signal, contact,
+4. Read `runs/<slug>-p5-<date>/plays.csv` and show the rows as a table: company, signal, contact,
    title, email, verdict, flags, opener. Call out every row with a flag (`off_domain`,
    `invalid`, `no_contact`, `no_email`, `budget`): those are read-before-use.
 5. Never send anything. Never claim candidates that are not agreed rows in candidates.csv.

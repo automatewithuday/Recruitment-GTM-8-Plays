@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 from hiring_signals import cli, config, runner, spine
@@ -58,7 +58,7 @@ def test_end_to_end(tmp_path, monkeypatch):
     zombie = next(r for r in rows if r["domain"] == "zombie.com")
     assert zombie["flags"] == "no_contact"
     assert budget.spent < 0.2
-    csv = (tmp_path / "runs" / "example-us-p4" / "plays.csv").read_text()
+    csv = (tmp_path / "runs" / "example-us-p4-2026-12-09" / "plays.csv").read_text()
     assert "ada@acme.com" in csv and csv.startswith("play,company,domain")
 
 
@@ -74,6 +74,9 @@ def test_rerun_is_free_and_dedups_across_runs(tmp_path, monkeypatch):
     assert calls == []
     other = {**CFG, "slug": "second"}
     assert runner.run(p4, other, Budget(1.0), counting, TODAY) == []  # both domains already pitched
+    calls.clear()
+    assert runner.run(p4, CFG, Budget(1.0), counting, TODAY + timedelta(days=7)) == []  # a new week searches again, finds nothing new
+    assert calls == [p4.TOOL] * p4.PAGES
 
 
 def test_suppression_list(tmp_path, monkeypatch):

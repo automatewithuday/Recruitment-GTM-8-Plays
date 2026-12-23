@@ -9,13 +9,15 @@ spends nothing. Each stage is cached under runs/<slug>-p<N>/ so a rerun is free.
 import argparse
 import sys
 from datetime import date
+from pathlib import Path
 
-from . import check, config, env, plays, runner, spine, treg
+from . import check, config, env, plays, routes, runner, spine, treg
 from .budget import Budget, BudgetExceeded
 
 
 def _estimate(play, cfg: dict) -> float:
-    return play.estimate(cfg) + cfg["max_companies"] * (spine.PERSON_CAP * len(cfg["contact_titles"]) + spine.EMAIL_CAP)
+    titles = len(cfg["contact_titles"]) + len(cfg.get("executive_titles", []))  # the runner falls back down both ladders
+    return play.estimate(cfg) + cfg["max_companies"] * (spine.PERSON_CAP * titles + spine.EMAIL_CAP)
 
 
 def run_one(n: int, a, cfg_all: dict, call=treg.call, today: date | None = None) -> int:
@@ -24,6 +26,8 @@ def run_one(n: int, a, cfg_all: dict, call=treg.call, today: date | None = None)
         cfg["max_companies"] = a.max
     play = plays.get(n)
     companies = runner.read_companies(a.companies) if a.companies else None
+    if a.companies:
+        cfg["list_name"] = Path(a.companies).stem  # own-list runs get their own dated folder
     est = _estimate(play, cfg)
     print(f"play {n} · {play.NAME} · {cfg['slug']} · {cfg['function']} · up to {cfg['max_companies']} companies"
           f"{' from ' + a.companies if a.companies else ''} · worst case ${est:.2f}")
@@ -38,8 +42,34 @@ def run_one(n: int, a, cfg_all: dict, call=treg.call, today: date | None = None)
     except BudgetExceeded as e:
         print(f"stopped: {e}", file=sys.stderr)
         return 2
-    out = f"runs/{cfg['slug']}-p{n}/" + ("candidates.csv" if n == 7 else "plays.csv")
+    tag = "" if n == 7 else f"-{(today or date.today()):%Y-%m-%d}" + (f"-{cfg['list_name']}" if cfg.get("list_name") else "")
+    out = f"runs/{cfg['slug']}-p{n}{tag}/" + ("candidates.csv" if n == 7 else "plays.csv")
     print(f"{len(rows)} rows · spent ${budget.spent:.4f} · {out}")
+    return 0
+
+
+def run_routes(a, cfg_all: dict, call=treg.call, today: date | None = None) -> int:
+    cfg = config.for_play(cfg_all, 4)  # any play: only slug and contact_titles are read
+    src = a.companies or routes.newest_plays_csv()
+    if not src:
+        print("no domains: pass --companies FILE or run a play first", file=sys.stderr)
+        return 1
+    domains = runner.read_companies(src)[: a.max or 10]
+    est = routes.estimate(cfg, len(domains))
+    print(f"routes · {len(domains)} domains from {src} · Pro vs Flash+verify · worst case ${est:.2f}")
+    if a.budget <= 0:
+        print("dry run · no spend")
+        return 0
+    if not a.yes and input(f"spend up to ${a.budget:.2f}? [y/N] ").strip().lower() != "y":
+        return 1
+    budget = Budget(a.budget)
+    try:
+        rows = routes.run(cfg, domains, budget, call, today or date.today())
+    except BudgetExceeded as e:
+        print(f"stopped: {e}", file=sys.stderr)
+        rows = routes.read(today or date.today())
+    print(routes.table(rows))
+    print(f"spent ${budget.spent:.4f} · {routes.path(today or date.today())}")
     return 0
 
 
@@ -64,6 +94,7 @@ def main(argv=None) -> int:
     w = sub.add_parser("week", help="mon: plays 1-3 · wed: 4-6 · fri: 7-8")
     w.add_argument("day", choices=list(plays.WEEK))
     common(w)
+    common(sub.add_parser("routes", help="Pro vs Flash+verify on the same domains: found, valid, $ per valid email"))
     c = sub.add_parser("check", help="treg CLI, sign-in, balance, claude on PATH, campaign.json; spends nothing")
     c.add_argument("config", nargs="?", default="campaign.json")
     a = ap.parse_args(argv)
@@ -77,5 +108,7 @@ def main(argv=None) -> int:
     cfg_all = config.load(a.config)
     if a.cmd == "week":
         return max(run_one(n, a, cfg_all) for n in plays.WEEK[a.day])
+    if a.cmd == "routes":
+        return run_routes(a, cfg_all)
     n = 7 if a.cmd == "talent-map" else int(a.cmd.removeprefix("play"))
     return run_one(n, a, cfg_all)

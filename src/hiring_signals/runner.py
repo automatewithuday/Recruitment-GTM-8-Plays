@@ -1,6 +1,6 @@
 """One loop for every play: targets -> person -> email -> opener -> plays.csv.
 
-Each stage is cached under runs/<slug>-p<N>/ so a rerun is free. Domains already in
+Each stage is cached under runs/<slug>-p<N>-<date>/ so a rerun is free. Domains already in
 any runs/*/plays.csv or in the suppression file are skipped. A play module gives
 find() for discovery and check() for one supplied domain; a play with run() (the
 talent map) owns its whole loop.
@@ -79,7 +79,8 @@ def run(play, cfg: dict, budget, call, today: date | None = None, companies: lis
     today = today or date.today()
     if hasattr(play, "run"):
         return play.run(cfg, budget, call, today)
-    run_dir = RunDir(f"{cfg['slug']}-p{cfg['play']}")
+    # dated: a rerun the same day is free, a new day discovers again (last week's rows stay deduped via pitched_domains)
+    run_dir = RunDir(f"{cfg['slug']}-p{cfg['play']}-{today:%Y-%m-%d}" + (f"-{cfg['list_name']}" if cfg.get("list_name") else ""))
     seen = pitched_domains(suppression=cfg.get("suppression_file"))
     targets = run_dir.read("targets")
     if targets is None:
