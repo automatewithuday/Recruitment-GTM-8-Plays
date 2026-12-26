@@ -6,36 +6,7 @@ and an opener that names the signal. Data comes through the agency's own treg ac
 is sent. Output is a reviewed CSV. This repo is a template: every agency runs its own copy on
 its own treg account and its own campaign.json.
 
-## Status (2026-12-23)
-
-- All eight plays built, tested with fakes (`uv run pytest -q`), run live on 5 companies each.
-  Play 3 (quiet hiring) is the thinnest: expect 1 hit per 20 to 40 screened.
-- treg calls go through `treg --json call` with an Idempotency-Key per call (a timeout retry
-  replays free). Person, email and play 7 run Flash; email finds carry verification.
-- Route benchmark 2026-12-23 (`hiring-signals routes`, 10 US tech domains, engineering titles):
-  both routes found the same 5 companies, 4 of 5 the same person, every email `valid`.
-  Pro $0.0166 per valid email, Flash+verify $0.0114 (Pro's rerun partly hit treg's archive
-  discount; on 5 never-seen domains the first pass was Pro $0.037 vs Flash $0.011). Plays moved
-  to Flash+verify the same day.
-- Play 4 live 2026-12-23: 5 companies, $0.351, 4 valid emails, 1 `off_domain`.
-- Play 1 rebuilt 2026-12-23 as our own departure detector (`watch.py`): icypeas builds a
-  watchlist of 1,000 growing ICP companies ($0.38), `apollo.people.search` snapshots their
-  leaders weekly at $0, the diff of two snapshots names where a leader disappeared, and
-  `apollo.people.enrich` ($0.026) confirms each one and gives the name. ContactOut and the
-  PredictLeads feed were dropped from discovery after a live probe (year-level dates, 1 usable
-  row in 5). Executives first under `ceo_under_employees`; phone on valid rows when `phones_on_best`.
-- Play 2 moved to AI Ark 2026-12-23 (Uday's decision after two probes). ContactOut's `recently_changed_jobs`
-  dated roles by year and fired on side roles (2 usable in 5, $0.10); `aiark.people.search` filters on months in
-  the current job, dates every position to the month and carries the size band (2 clean CTOs, 1 Field CTO in 5,
-  $0.009, 598 US leaders within 3 months). Window is `plays.2.started_within_months` (2, the article's 60 days).
-  Second source: `watch.arrivals()`, a leader id new to a watched company between two snapshots, confirmed with
-  `apollo.people.enrich` ($0.026, gives name, LinkedIn, start month); live from the second snapshot. The article's
-  PredictLeads `hires` feed has the `leaves` feed's weakness (no title filter) and was not added. contactout.py deleted.
-  Offer line now names the role: "I have {n} {talent_role} profiles who know your market." 
-- Fallback catalogs checked 2026-12-23: Signalbase is on none of treg, Monid or Deepline.
-  Deepline has Crunchbase / Intellizence executive-change search (own key only) and FullEnrich
-  (0.35-4.9 credits a result); treg's `people.phone.find` does the same waterfall for ~$0.02.
-  treg stays primary; Deepline is the fallback when a provider is missing on treg.
+Dated decisions and live-run numbers: `DECISIONS.md`, one line each.
 
 ## Before the first run
 
@@ -43,7 +14,7 @@ its own treg account and its own campaign.json.
 proof points, offer lines) and writes two files. `config/icp.yaml`: who to target, every filter
 in the vocabulary of the provider that applies it (hirebase `size_range` strings, icypeas
 `headcount {">", "<"}`, BlitzAPI `employee_count`, AI Ark `employeeSize` ranges), plus per-play
-overrides, checks, exclusions and open decisions. `campaign.json`: the copy and thresholds
+overrides and open decisions. `campaign.json`: the copy and thresholds
 (title sets, openers, offer lines, stale days, growth). `check` fails without the yaml; no play
 runs on an empty ICP. When the owner sets `status: approved` in the yaml, a hook
 (`.claude/hooks/config-lock.sh`) refuses every edit under `config/`: propose, with the rows a
@@ -90,7 +61,13 @@ already in any `runs/*/plays.csv` or in `runs/suppression.csv` are never pitched
   `agreed` set to yes for that role. Zero changes the offer line to "a shortlist within a week".
 - Never send. Hand the CSV to the agency to load into their sending tool after reading it.
 - ICP filters live in `config/icp.yaml`; thresholds, titles and openers in campaign.json.
-  Propose a change there; do not hard-code one.
+  Propose a change there; do not hard-code one. The yaml holds only what code reads: filters,
+  plays, statement, open_decisions. Row drops that are not filters live in code: agencies
+  (hirebase `is_recruiting_agency`/`is_3rd_party_agency`, BlitzAPI `is_agency: false`) and
+  job-system domains (`companies.is_ats`). Defense is the hirebase `subindustries.exclude` block.
+- `.claude/hooks/config-lock.sh` refuses Edit/Write under `config/` and Bash commands that look
+  like a write there (`>`, `sed -i`, `tee`, `cp`, `mv`, `rm`). A heredoc or a Python write slips
+  past: never edit `config/` from the shell once the ICP is approved.
 - Flags in the CSV mean read before use: `off_domain` (email on another company's domain),
   `invalid`, `no_contact`, `no_email`, `error` (a treg call failed for that row), `budget` (run stopped at the cap).
 - Python only through `uv run`. Secrets never printed. Tests: `uv run pytest -q`.
@@ -120,4 +97,5 @@ src/hiring_signals/
 config/         icp.example.yaml (tracked), icp.yaml (the agency's, ignored)
 .claude/commands/ setup, play1 ... play8, week, talent-map: the prompts that drive the commands
 .claude/hooks/  config-lock.sh: refuses edits under config/ once the ICP is approved
+DECISIONS.md    dated decisions, one line each; CLAUDE.md keeps only what is still true
 ```

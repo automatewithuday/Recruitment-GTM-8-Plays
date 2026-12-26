@@ -22,13 +22,17 @@ from `config/icp.example.yaml` and `campaign.example.json`.
 2. **Function you place**: engineering, sales, or another word. engineering and sales have a
    ready block under `functions` in campaign.json; another word copies the closest block and
    asks for its `job_titles` in step 7.
-3. **HQ country** of the companies you sell to [United States]. Write it four ways in the yaml:
-   hirebase `geo_locations[{country}]`, icypeas `location.include`, BlitzAPI
-   `hq.country_code.include` (two-letter), AI Ark `location {any: {include: [...]}}`.
-4. **Company size**, employees [50 to 1000]. Snap to the providers' buckets and write all four:
-   hirebase `size_range` strings (`51-200`, `201-500`, `501-1000`), icypeas
-   `headcount {">": lo-1, "<": hi+1}`, BlitzAPI `employee_count {min, max}`, AI Ark
-   `company_size` underscore bands (`51_200`). Then per play: play 3 quiet hiring [50-300],
+3. **HQ country** of the companies you sell to [United States]. Write it once per provider block
+   in the example, in that provider's spelling: hirebase `geo_locations[{country}]`, icypeas
+   `location.include`, BlitzAPI `hq.country_code.include` (two-letter), AI Ark
+   `location {any: {include: [...]}}`, PredictLeads `company_location`, Apollo `organization_locations`.
+4. **Company size**, employees [50 to 1000]. Snap to the providers' buckets and write every
+   provider block in the example, with the key the code reads: hirebase `size_range` strings
+   (`51-200`, `201-500`, `501-1000`), icypeas `headcount {">": lo-1, "<": hi+1}`, BlitzAPI
+   `employee_count {min, max}`, AI Ark `employeeSize {type: RANGE, range: [{start, end}]}`,
+   PredictLeads `company_sizes` LinkedIn buckets, Apollo `organization_num_employees_ranges`
+   (`"min,max"` strings). A key the code does not read is silently ignored, so copy the example's
+   spelling exactly. Then per play: play 3 quiet hiring [50-300],
    play 5 missing recruiter [10-100], play 8 unposted role [50-500], under `plays:`.
 5. **Industries in**, and **industries out** [staffing, recruiting, HR services, defense].
    hirebase uses `industries` ("Tech, Software & IT Services") plus `subindustries` (the
@@ -41,7 +45,9 @@ from `config/icp.example.yaml` and `campaign.example.json`.
 8. **One or two proof points**. Empty is fine.
 9. **Offer lines**: with candidates ["I have {n} profiles ready this week."] and without
    ["We can have a shortlist to you within a week."].
-10. **In one sentence each**: who you place, for whom, what you turn down → `statement:`.
+10. **In one sentence each**: who you place, for whom, what you turn down, and why those bands
+    and exclusions → `statement:` (`who_we_place`, `for_whom`, `turn_down`, `why`). The `why` is
+    what Claude reads when it proposes a change to the ICP.
 11. **Open decisions**: anything they could not answer goes under `open_decisions:` as
     `DECIDE_n: "..."`. `check` prints them until they are resolved.
 
@@ -49,7 +55,8 @@ from `config/icp.example.yaml` and `campaign.example.json`.
 
 - `config/icp.yaml` in the shape of `config/icp.example.yaml`: `status: proposed`,
   `approved_by: null`, `statement`, `filters` (dimension → provider → the provider's own keys),
-  `plays` overrides, `checks`, `exclusions`, `open_decisions`. Comment each provider block with
+  `plays` overrides, `open_decisions`. Nothing else: a rule the code does not read does not go
+  in the yaml (agency and job-system drops live in code, see CLAUDE.md). Comment each provider block with
   the date its vocabulary was verified.
 - `campaign.json` in the shape of `campaign.example.json`, `icp_file: config/icp.yaml`.
 - Show the diff against the previous files (or the examples) before writing, then write.

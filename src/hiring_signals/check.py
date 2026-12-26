@@ -53,6 +53,8 @@ def run(config_path: str = "campaign.json") -> int:
         line(True, f"{config_path} · slug {cfg['slug']} · function {cfg['function']} · plays {', '.join(sorted(cfg['plays'], key=int))}")
         icp = cfg["icp"]
         line(True, f"{cfg['icp_path']} · {config.icp_line(cfg)} · providers {', '.join(sorted({p for d in icp['filters'].values() for p in d}))}")
+        if cfg["icp_path"].endswith(".example.yaml"):
+            print(f"warn  icp_file is the example → set icp_file: config/icp.yaml in {config_path}, then /setup")
         if icp.get("status") == "approved":
             print(f"ok    icp approved by {icp.get('approved_by') or '?'} {icp.get('approved_at') or ''}".rstrip())
         else:

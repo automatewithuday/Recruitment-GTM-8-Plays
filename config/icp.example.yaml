@@ -9,6 +9,7 @@ statement:
   who_we_place: senior backend and platform engineers
   for_whom: US B2B software companies, 50 to 1000 people, engineering-led
   turn_down: staffing agencies, defense and cleared work, retail
+  why: under 50 there is no engineering leader to pitch, over 1000 an in-house sourcing team; agencies resell us, cleared work we cannot staff
 
 filters:   # provider vocab verified 2026-12-23
   country:
@@ -42,17 +43,5 @@ plays:   # per-play overrides, same shape; a dimension not listed keeps the filt
   "5": { headcount: { blitzapi: { employee_count: { min: 10, max: 100 } } } }
   "8": { headcount: { icypeas: { headcount: { ">": 49, "<": 501 } } } }
 
-checks:   # judgement per row, before any paid person or email step (the code applies these)
-  - id: not_agency
-    rule: Not a staffing, recruiting or 3rd-party agency (hirebase flags; BlitzAPI is_agency; size-to-postings ratio)
-  - id: own_domain
-    rule: The posting's company link is the employer's own domain, not a job system
-  - id: not_defense
-    rule: Company is not in a defense subindustry (hirebase subindustries exclude above)
-
-exclusions:
-  - Staffing, recruiting, HR services
-  - Job boards and job systems reported as the employer
-  - Defense primes and cleared work
 
 open_decisions: {}

@@ -20,7 +20,8 @@ Send one strong, anonymized candidate who has agreed to be put forward.
 First run of the day: `uv run hiring-signals check` (free) confirms the treg CLI, sign-in, balance and campaign.json.
 
 1. Parse `$ARGUMENTS`: a number is the company count (`--max`), a two-letter or full country
-   name goes into campaign.json's `country`/`country_code` only if the user asks to change it,
+   name is a proposed change to `filters.country` in `config/icp.yaml` (every provider block;
+   campaign.json has no country): show the diff, apply it only if the user asks,
    a function name (engineering, sales, ...) must exist under `functions` in campaign.json, and a
    path ending in .txt or .csv is the agency's own list (`--companies FILE`). Empty arguments
    mean the defaults in campaign.json.
