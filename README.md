@@ -52,24 +52,25 @@ estimate, asks before spending over $1, runs, and shows the rows.
 
 ## The plays
 
-| Play | Signal | Who you reach | Source on treg | Per 5 companies |
-|---|---|---|---|---|
-| 1 Empty seat | A leader of your function left a watched company this week | The senior leader still there, or the CEO under 50 people | Our own detector: weekly $0 Apollo snapshot of leaders at 1,000 growing ICP companies, diffed; each departure confirmed for $0.026 | about $0.30 |
-| 2 New boss | A leader of your function started in the last 2 months | The new leader | AI Ark people search on months in the current job (dates to the month), plus new leader ids between two weekly watch snapshots, confirmed for $0.026 | about $0.50 |
-| 3 Quiet hiring | Headcount up, zero posts | CEO or COO | icypeas growth list, PredictLeads confirms zero openings | about $0.75 for 5; monthly, ~180-company pool |
-| 4 Stale opening | Post live past 60 days | Department head | hirebase career-page index | about $0.35 |
-| 5 Missing recruiter | 4+ roles, nobody in talent | Founder | BlitzAPI companies by jobs, people search for recruiter titles | about $0.25 |
-| 6 Real requirement | Post with full description | Hiring manager | hirebase, Sonnet names the core skill | about $0.25 |
-| 7 Talent map | none, the bench | Candidates | treg people search (Flash route, exa), Sonnet scores | about $0.10 per 100 profiles |
-| 8 Unposted role | Growing, no post for your candidate's role | Team lead | icypeas growth list, jobs search | about $0.30 |
+| Play | Signal | Who you reach | Source on treg | Measured, 5 companies | Worst case the dry run prints, 5 companies |
+|---|---|---|---|---|---|
+| 1 Empty seat | A leader of your function left a watched company this week | The senior leader still there, or the CEO under 50 people | Our own detector: weekly $0 Apollo snapshot of leaders at 1,000 growing ICP companies, diffed; each departure confirmed for $0.026 | about $0.30 (10 Dec, before the detector) | $2.34 |
+| 2 New boss | A leader of your function started in the last 2 months | The new leader | AI Ark people search on months in the current job (dates to the month), plus new leader ids between two weekly watch snapshots, confirmed for $0.026 | about $0.50 (10 Dec, before AI Ark) | $0.89 |
+| 3 Quiet hiring | Headcount up, zero posts | CEO or COO | icypeas growth list, hirebase jobs gate, PredictLeads confirms zero openings | about $0.75 (10 Dec, before the hirebase price change); monthly, ~180-company pool | $2.84 |
+| 4 Stale opening | Post live past 60 days | Department head | hirebase career-page index, free GET on the post | $0.35 (23 Dec, at the old 150-day ceiling) | $2.07 |
+| 5 Missing recruiter | 4+ roles, nobody in talent | Founder | BlitzAPI companies by jobs, people search for recruiter titles, HarvestAPI job liveness | $0.36 for 1 pitchable company (27 Dec) | $5.15 |
+| 6 Real requirement | Post with full description | Hiring manager | hirebase, Sonnet names the core skill | about $0.10 for 2 (27 Dec) | $2.07 |
+| 7 Talent map | none, the bench | Candidates | treg people search (Flash route, exa), Sonnet scores | $0.097 per 100 profiles (27 Dec) | $0.20 |
+| 8 Unposted role | Growing, no post for your candidate's role | Team lead | icypeas growth list, jobs search (hirebase, then TheirStack) | $0.06 for 3 (27 Dec) | $2.44 |
 
-Costs are what the live tests spent on 10 Dec 2026 (play 4: 23 Dec 2026). Every treg call carries a price ceiling
-and every run a budget cap; a run stops at the cap and keeps what it has. [TOOLS.md](TOOLS.md) lists every tool
+Measured costs are what live tests spent on the date shown; the worst case is every reservation at its cap (the
+contact ladder, two email finds, the phone when configured), which live runs settle far below. Every treg call
+carries a price ceiling and every run a budget cap; a run stops at the cap and keeps what it has. [TOOLS.md](TOOLS.md) lists every tool
 each play calls with its reserve, measured price, provider limits and known quirks. Every call, failure and run is
 one line in `runs/log.jsonl`; `uv run hiring-signals tools` sums it per tool and `tools --errors` lists the failures.
 
 Routes: every people and email step runs treg's Flash route (cheaper providers first) with
-verification on each email find, so only `valid` addresses reach the CSV. A benchmark on
+verification on each email find; every address reaches the CSV with its verdict, and only `valid` ones carry no flag. A benchmark on
 23 Dec 2026 (`uv run hiring-signals routes`) found the same people as the Pro route at about a
 third of the cost per valid email; run it again on your own domains before trusting that for
 your market. Every call carries an idempotency key, so a retry after a timeout replays the
@@ -90,12 +91,14 @@ domain instead of discovering companies, then finds the person and the email.
 
 `runs/<slug>-p<N>-<date>/plays.csv`: play, company, domain, size, industries, signal, signal_date,
 role, evidence_url, contact_name, contact_title, linkedin_url, email, email_verified, phone, opener,
-candidates_ready, flags. `phone` is filled only when `phones_on_best` is true in campaign.json
+candidates_ready, candidates (the top 3 agreed fits, anonymised: years · title · why), flags. `phone` is filled only when `phones_on_best` is true in campaign.json
 and the email came back `valid` (treg's phone waterfall, about $0.02 a hit).
 
 Read the flags before anything goes out: `off_domain` means the email found sits on another
-company's domain; `invalid` failed verification; `no_contact` and `no_email` are misses;
-`budget` means the run stopped at the cap.
+company's domain; `invalid`, `catch_all`, `unknown` and `unverified` did not verify as `valid`; `no_contact`
+and `no_email` are misses; `error` means a provider call failed for that row and `budget` that the run stopped
+at the cap (both are tried again on the next run); `unconfirmed` (play 1 own list) means nobody checked the
+person's employer today. Only rows with `email_verified` = `valid` and no flag are ready to load.
 
 Play 7 appends its shortlist to `candidates.csv` with an empty `agreed` column; rows already
 there are never rewritten. Fill `agreed` in after you speak to each person. Only agreed rows count toward "I have N profiles ready this week"; zero agreed
