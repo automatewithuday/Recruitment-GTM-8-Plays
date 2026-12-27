@@ -99,7 +99,7 @@
     },
     "4": {
       "stale_days": 60,
-      "max_stale_days": 150
+      "max_stale_days": 90
     },
     "5": {
       "min_open_roles": 4

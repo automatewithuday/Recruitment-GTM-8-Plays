@@ -2,7 +2,7 @@
 from datetime import date
 from pathlib import Path
 
-from hiring_signals import companies, config, runner
+from hiring_signals import companies, config, runner, spine
 from hiring_signals.budget import Budget
 from hiring_signals.plays import (p2_new_boss as p2, p3_quiet_hiring as p3,
                                   p5_missing_recruiter as p5, p6_real_requirement as p6, p7_talent_map as p7,
@@ -206,3 +206,10 @@ def test_email_retries_by_name_when_linkedin_lands_on_old_employer():
                 else {"output": {}, "_treg": {}}), 0.004
     assert spine.email("newco.com", who, still_old, Budget(1))["email_verified"] == "off_domain"
 
+
+def test_linkedin_url_normalises_handles_and_drops_web_pages():
+    assert spine.linkedin_url("sparanjpye") == "https://www.linkedin.com/in/sparanjpye"
+    assert spine.linkedin_url("linkedin.com/in/jane-doe") == "https://linkedin.com/in/jane-doe"
+    assert spine.linkedin_url("https://www.linkedin.com/in/jane-doe") == "https://www.linkedin.com/in/jane-doe"
+    assert spine.linkedin_url("https://wyetechllc.com/about/") is None
+    assert spine.linkedin_url(None) is None

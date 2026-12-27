@@ -1,10 +1,10 @@
 """Play 4, the stale opening: a career-page post still live after `stale_days`.
 
-Discovery: hirebase.jobs.search through treg, ROW_USD per row returned (ledger 2026-12-23:
-$0.396 for 100 rows). `days_ago` caps the window and oldest-first sort puts the stale band on
+Discovery: hirebase.jobs.search through treg, ROW_USD per row returned (ledger 2026-12-27: 1 credit,
+$0.00175 a row; the 2026-12-23 ledger read $0.396 for 100 rows). `days_ago` caps the window and oldest-first sort puts the stale band on
 page 1. Country goes to hirebase; size band, industries and subindustries (config/icp.yaml,
 hirebase block) are applied to company_data after the call, since hirebase has no server-side
-company filter. Agencies and job-system domains are dropped; one row per company.
+company filter. Agencies and job-system domains are dropped, and a post whose own URL answers 404 or 410 (closed); one row per company.
 Own list: hirebase scoped to the domain, oldest posting; the agency chose the company, so only
 staleness and description apply.
 """
@@ -17,8 +17,9 @@ HELP = "career-page posts for your function still live past stale_days"
 TOOL = "hirebase.jobs.search"
 PAGE = 50  # rows per call; the whole price dial. 50 rows gave 8 companies in the 50-1000 band on 2026-12-23
 PAGES = 2  # second page only when the first did not fill max_companies
-ROW_USD = 0.00396
+ROW_USD = 0.00175  # ledger 2026-12-27 (play 3 fix): hirebase is 1 credit a row, $0.00175; was $0.00396 on 2026-12-23
 OWN_ROWS = 5  # own list: oldest few postings at one domain
+GONE = companies.post_gone  # free liveness check on the post itself; tests swap it out
 
 
 def estimate(cfg: dict) -> float:
@@ -88,7 +89,7 @@ def pick(jobs: list[dict], cfg: dict, today: date) -> list[dict]:
         if qualifies(j, cfg, today):
             continue
         t = target(j, today)
-        if t["domain"] in out or t["domain"] in cfg.get("skip", ()):
+        if t["domain"] in out or t["domain"] in cfg.get("skip", ()) or GONE(t["evidence_url"]):
             continue
         out[t["domain"]] = t
         if len(out) >= cfg["max_companies"]:
@@ -122,6 +123,8 @@ def check(domain: str, cfg: dict, call, budget, today: date) -> dict | None:
             j = {**j, "company_link": domain}
         if qualifies(j, cfg, today) in (None, "ats_domain", "size", "industry"):  # the agency chose this company
             t = target(j, today)
+            if GONE(t["evidence_url"]):
+                continue
             t["domain"] = domain
             return t
     return None

@@ -1,4 +1,7 @@
 """Shared company helpers: domain hygiene, one company's jobs, growth lists."""
+import urllib.error
+import urllib.request
+from functools import lru_cache
 from urllib.parse import urlparse
 
 from . import config
@@ -16,6 +19,22 @@ def domain(link: str | None) -> str:
     link = (link or "").strip().lower()
     host = urlparse(link if "://" in link else f"//{link}").netloc or link
     return host.removeprefix("www.").strip("/")
+
+
+@lru_cache(maxsize=None)
+def post_gone(url: str | None) -> bool:
+    """True only when the job system answers 404 or 410 for the post (Lever, Ashby and Greenhouse do once a post
+    closes: 1 of 12 play 4 rows on 2026-12-27). A block, a timeout or any other answer counts as live: the check is
+    free and must never drop a real row."""
+    if not url:
+        return False
+    try:
+        urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=10)
+        return False
+    except urllib.error.HTTPError as e:
+        return e.code in (404, 410)
+    except Exception:
+        return False
 
 
 def is_ats(d: str) -> bool:

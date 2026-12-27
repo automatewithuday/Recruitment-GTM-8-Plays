@@ -1,6 +1,7 @@
 """Steps 2 to 4 shared by every play: the person who feels the gap, a verified
 email, an opener that names the signal, and the CSV."""
 import csv
+import re
 from pathlib import Path
 
 from . import companies
@@ -26,6 +27,18 @@ def _first(p: dict, *keys):
     return None
 
 
+def linkedin_url(raw: str | None) -> str | None:
+    """A LinkedIn profile URL, or None. The people finders answer with a bare handle ('sparanjpye', baseten.co
+    2026-12-27) or a company web page (wyetechllc.com/about, 2026-12-23); the email finder 422s on both, so the
+    email step then goes by name and domain instead."""
+    u = (raw or "").strip()
+    if "linkedin.com/" in u:
+        return u if "://" in u else f"https://{u}"
+    if re.fullmatch(r"[A-Za-z0-9_-]{3,}", u):
+        return f"https://www.linkedin.com/in/{u}"
+    return None
+
+
 def _same_company(row: dict, domain: str, company: str | None) -> bool:
     """A row that names its employer must name ours; a row that names none is trusted."""
     got = str(_first(row, "company", "company_name", "organization", "employer") or "").lower()
@@ -48,7 +61,7 @@ def person(domain: str, titles: list[str], call, budget, company: str | None = N
             title = _first(p, "title", "job_title", "headline") or ""
             if name and companies.title_matches(title, [t]) and not companies.title_excluded(title) and _same_company(p, domain, company):
                 return {"contact_name": name, "contact_title": title,
-                        "linkedin_url": _first(p, "linkedin_url", "linkedin", "profile_url")}
+                        "linkedin_url": linkedin_url(_first(p, "linkedin_url", "linkedin", "profile_url"))}
     return None
 
 

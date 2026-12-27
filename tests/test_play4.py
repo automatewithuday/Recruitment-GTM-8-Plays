@@ -28,6 +28,19 @@ JOBS = [job("Zombie", "zombie.com", "2011-06-06"),                 # kept: old, 
         job("Small", "small.com", "2026-08-01", 11, 50)]               # dropped: 11-50 is not a band in the ICP
 
 
+import pytest
+
+
+@pytest.fixture(autouse=True)
+def no_network(monkeypatch):
+    monkeypatch.setattr(p4, "GONE", lambda url: False)
+
+
+def test_pick_drops_a_closed_post(monkeypatch):
+    monkeypatch.setattr(p4, "GONE", lambda url: url.endswith("/Acme"))
+    assert [t["domain"] for t in p4.pick(JOBS, CFG, TODAY)] == ["zombie.com"]
+
+
 def fake_call(tool, params=None, body=None, headers=None):
     tool = tool.split(":")[0]  # :flash and :pro route suffixes
     if tool == p4.TOOL and not body.get("company_domain"):
