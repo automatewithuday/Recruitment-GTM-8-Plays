@@ -39,11 +39,9 @@ def _target(c: dict, growth, cfg: dict) -> dict:
 def find(cfg: dict, call, budget, today: date) -> list[dict]:
     _needs_candidate(cfg)
     out = []
-    for c in companies.growth_list(cfg, call, budget)[: SCREEN_PER_TARGET * cfg["max_companies"]]:
+    for c in companies.growth_list(cfg, call, budget, skip=cfg.get("skip", set()))[: SCREEN_PER_TARGET * cfg["max_companies"]]:
         if len(out) >= cfg["max_companies"]:
             break
-        if c["domain"] in cfg.get("skip", ()):
-            continue
         try:
             if companies.has_posting_for(c["domain"], cfg["talent_role"], cfg, call, budget):
                 continue
@@ -53,7 +51,7 @@ def find(cfg: dict, call, budget, today: date) -> list[dict]:
             continue
         except BudgetExceeded:
             break
-        out.append(_target(c, c.get("growth") or cfg["growth_pct"], cfg))
+        out.append(_target(c, c["growth"], cfg))
     return out
 
 

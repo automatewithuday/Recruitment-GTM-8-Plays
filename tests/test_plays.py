@@ -295,7 +295,7 @@ def _growth(domains):
 
 
 def test_play3_find_keeps_targets_on_budget_stop(monkeypatch):
-    monkeypatch.setattr(p3.companies, "growth_list", lambda cfg, call, budget: _growth(["a.com", "b.com", "c.com"]))
+    monkeypatch.setattr(p3.companies, "growth_list", lambda cfg, call, budget, skip=frozenset(): _growth(["a.com", "b.com", "c.com"]))
 
     def call(tool, params=None, body=None, headers=None):
         return ({"output": {"jobs": []}}, 0.0) if tool == "treg.companies.jobs" else ({"data": []}, 0.04)
@@ -306,14 +306,14 @@ def test_play3_find_keeps_targets_on_budget_stop(monkeypatch):
 def test_play8_find_keeps_targets_on_budget_stop(monkeypatch):
     bench_rows = [{"agreed": "yes", "role": "backend engineer", "title": "Backend Engineer", "reason": "", "score": "9", "years_in_role": "4"}]
     monkeypatch.setattr(p8.runner, "candidates", lambda cfg, role, skill=None: bench_rows)
-    monkeypatch.setattr(p8.companies, "growth_list", lambda cfg, call, budget: _growth(["a.com", "b.com", "c.com"]))
+    monkeypatch.setattr(p8.companies, "growth_list", lambda cfg, call, budget, skip=frozenset(): _growth(["a.com", "b.com", "c.com"]))
     call = lambda tool, params=None, body=None, headers=None: ({"output": {"jobs": []}}, 0.02)  # TheirStack miss billed
     out = p8.find({**cfg(8), "skip": set()}, call, Budget(0.06), TODAY)  # the third company's reserve crosses the cap
     assert [t["domain"] for t in out] == ["a.com", "b.com"]
 
 
 def test_play3_find_skips_company_on_treg_error(monkeypatch):
-    monkeypatch.setattr(p3.companies, "growth_list", lambda cfg, call, budget: _growth(["a.com", "b.com"]))
+    monkeypatch.setattr(p3.companies, "growth_list", lambda cfg, call, budget, skip=frozenset(): _growth(["a.com", "b.com"]))
 
     def call(tool, params=None, body=None, headers=None):
         if body and body.get("domain") == "a.com" or params and params.get("company_id_or_domain") == "a.com":
@@ -413,3 +413,23 @@ def test_bench_rejects_changed_headers(tmp_path):
     import pytest
     with pytest.raises(SystemExit):
         p7.read_bench(bad)
+
+
+def test_growth_list_skips_pitched_before_slice_and_drops_rows_without_a_figure():
+    leads = [{"name": f"C{i}", "website": f"c{i}.com", "numberOfEmployees": 100, "industry": "IT", "url": None,
+              "employeeGrowth": [] if i == 99 else [{"timespan": "SIX_MONTHS", "percentage": 20}]} for i in range(100)]
+    call = lambda tool, params=None, body=None, headers=None: ({"leads": leads}, 0.038)
+    got = companies.growth_list(cfg(8), call, Budget(1), skip={f"c{i}.com" for i in range(20)})
+    assert [c["domain"] for c in got[:2]] == ["c20.com", "c21.com"] and len(got) == 79  # c99 has no growth figure
+
+
+def test_play8_find_screens_past_pitched_rows(monkeypatch):
+    bench_rows = [{"agreed": "yes", "role": "backend engineer", "title": "Backend Engineer", "reason": "", "score": "9", "years_in_role": "4"}]
+    monkeypatch.setattr(p8.runner, "candidates", lambda cfg, role, skill=None: bench_rows)
+    leads = [{"name": f"C{i}", "website": f"c{i}.com", "numberOfEmployees": 100, "industry": "IT", "url": None,
+              "employeeGrowth": [{"timespan": "SIX_MONTHS", "percentage": 20}]} for i in range(100)]
+
+    def call(tool, params=None, body=None, headers=None):
+        return ({"leads": leads}, 0.038) if tool == "icypeas.companies.search" else ({"output": {"jobs": []}}, 0.0)
+    out = p8.find({**cfg(8), "skip": {f"c{i}.com" for i in range(20)}, "max_companies": 1}, call, Budget(1), TODAY)
+    assert [t["domain"] for t in out] == ["c20.com"]

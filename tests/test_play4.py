@@ -131,3 +131,49 @@ def test_play4_find_keeps_page_one_on_budget_stop(monkeypatch):
     from test_plays import fake, cfg as pcfg
     out = p4.find({**pcfg(4), "skip": set(), "max_companies": 5, "stale_days": 0}, fake, Budget(0.088), date(2026, 12, 27))  # page 2 would need another $0.0875
     assert [t["domain"] for t in out] == ["descr.com"]
+
+
+def _own(jobs):
+    def call(tool, params=None, body=None, headers=None):
+        assert tool == p4.TOOL and body.get("company_domain")
+        return {"jobs": jobs}, 0.0015 * len(jobs)
+    return call
+
+
+def test_check_fresh_post_at_off_band_company_is_none():
+    fresh_big = job("Big", "big.com", (TODAY - timedelta(days=3)).isoformat(), 1001, 5000)
+    assert p4.check("big.com", CFG, _own([fresh_big]), Budget(1), TODAY) is None
+    old_big = job("Big", "big.com", (TODAY - timedelta(days=80)).isoformat(), 1001, 5000)
+    assert p4.check("big.com", CFG, _own([old_big]), Budget(1), TODAY)["days_live"] == 80
+
+
+def test_check_null_date_returns_none():
+    assert p4.check("big.com", CFG, _own([job("Big", "big.com", None, 1001, 5000)]), Budget(1), TODAY) is None
+
+
+def test_play6_check_sends_desc_and_days_ago():
+    from hiring_signals.plays import p6_real_requirement as p6
+    seen = {}
+
+    def call(tool, params=None, body=None, headers=None):
+        seen.update(body)
+        return {"jobs": []}, 0.0
+    assert p6.check("acme.com", config.for_play(config.load("campaign.example.json"), 6), call, Budget(1), TODAY) is None
+    assert seen["sort_order"] == "desc" and seen["days_ago"] == 45
+
+
+def test_post_gone_on_greenhouse_redirect(monkeypatch):
+    from hiring_signals import companies
+
+    class Resp:
+        def __init__(self, url):
+            self.url = url
+        def geturl(self):
+            return self.url
+    companies.post_gone.cache_clear()
+    monkeypatch.setattr(companies.urllib.request, "urlopen", lambda req, timeout=10: Resp("https://boards.greenhouse.io/acme?error=true"))
+    assert companies.post_gone("https://boards.greenhouse.io/acme/jobs/1") is True
+    monkeypatch.setattr(companies.urllib.request, "urlopen", lambda req, timeout=10: Resp("https://apply.workable.com/oops"))
+    assert companies.post_gone("https://apply.workable.com/acme/j/2") is True
+    monkeypatch.setattr(companies.urllib.request, "urlopen", lambda req, timeout=10: Resp("https://jobs.lever.co/acme/3"))
+    assert companies.post_gone("https://jobs.lever.co/acme/3") is False

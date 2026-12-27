@@ -56,11 +56,9 @@ SCREEN_PER_TARGET = 4  # companies checked per target wanted; the PredictLeads c
 
 def find(cfg: dict, call, budget, today: date) -> list[dict]:
     out = []
-    for c in companies.growth_list(cfg, call, budget)[: SCREEN_PER_TARGET * cfg["max_companies"]]:
+    for c in companies.growth_list(cfg, call, budget, skip=cfg.get("skip", set()))[: SCREEN_PER_TARGET * cfg["max_companies"]]:
         if len(out) >= cfg["max_companies"]:
             break
-        if c["domain"] in cfg.get("skip", ()):
-            continue
         try:
             if not _no_jobs_cheap(c["domain"], call, budget) or not _no_jobs_confirmed(c["domain"], call, budget):
                 continue
@@ -70,7 +68,7 @@ def find(cfg: dict, call, budget, today: date) -> list[dict]:
             continue
         except BudgetExceeded:
             break  # the runner caches the keepers found so far and stops on the next call
-        out.append(_target(c, str(c.get("growth") or cfg["growth_pct"]), cfg))
+        out.append(_target(c, str(c["growth"]), cfg))
     return out
 
 

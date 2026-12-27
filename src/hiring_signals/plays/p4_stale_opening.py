@@ -48,6 +48,13 @@ def qualifies(job: dict, cfg: dict, today: date) -> str | None:
     hb = config.provider(cfg, "hirebase")
     if cd.get("is_recruiting_agency") or cd.get("is_3rd_party_agency"):
         return "agency"
+    # the post itself first: an own-list check accepts size and industry rejects, never a fresh or undated post
+    if not job.get("date_posted"):
+        return "no_date"
+    if _age(job["date_posted"], today) < cfg["stale_days"]:
+        return "fresh"
+    if cfg.get("require_description") and not (job.get("description") or "").strip():
+        return "no_description"
     inc = (hb.get("industries") or {}).get("include")
     if inc and not any(i in inc for i in cd.get("industries") or []):
         return "industry"
@@ -57,12 +64,6 @@ def qualifies(job: dict, cfg: dict, today: date) -> str | None:
     size = cd.get("size_range") or {}
     if hb.get("size_range") and f"{size.get('min')}-{size.get('max')}" not in hb["size_range"]:
         return "size"
-    if not job.get("date_posted"):
-        return "no_date"
-    if _age(job["date_posted"], today) < cfg["stale_days"]:
-        return "fresh"
-    if cfg.get("require_description") and not (job.get("description") or "").strip():
-        return "no_description"
     d = companies.domain(job.get("company_link"))
     if not d:
         return "no_domain"
@@ -120,8 +121,8 @@ def find(cfg: dict, call, budget, today: date, pages: int = PAGES) -> list[dict]
 
 def check(domain: str, cfg: dict, call, budget, today: date) -> dict | None:
     """Own list: hirebase search scoped to the domain, oldest first, titles filtered server-side."""
-    jobs = _search(call, budget, {"company_domain": domain, "job_titles": cfg["job_titles"], "exclude_job_board": ["linkedin"],
-                                  "sort_by": "date_posted", "sort_order": "asc", "limit": OWN_ROWS, "page": 1}, OWN_ROWS)
+    jobs = _search(call, budget, {"company_domain": domain, "job_titles": cfg["job_titles"], "exclude_job_board": ["linkedin"], "days_ago": cfg["max_stale_days"],
+                                  "sort_by": "date_posted", "sort_order": cfg.get("sort_order", "asc"), "limit": OWN_ROWS, "page": 1}, OWN_ROWS)
     for j in jobs:
         if companies.domain(j.get("company_link")) != domain:
             j = {**j, "company_link": domain}

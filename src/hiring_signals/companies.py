@@ -29,8 +29,9 @@ def post_gone(url: str | None) -> bool:
     if not url:
         return False
     try:
-        urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=10)
-        return False
+        resp = urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=10)
+        final = (resp.geturl() or "").lower()
+        return "error=true" in final or final.rstrip("/").endswith("/oops")  # Greenhouse and apply.workable.com redirect a closed post with a 200 (2026-12-27)
     except urllib.error.HTTPError as e:
         return e.code in (404, 410)
     except Exception:
@@ -105,9 +106,10 @@ def has_posting_for(domain_: str, title: str, cfg: dict, call, budget) -> bool:
 GROWTH_ROW_USD = 0.00038
 
 
-def growth_list(cfg: dict, call, budget, size: int = 100) -> list[dict]:
+def growth_list(cfg: dict, call, budget, size: int = 100, skip=frozenset()) -> list[dict]:
     """Companies that grew headcount, from icypeas ($0.00038 a row). Location, headcount and industry come
-    straight from config/icp.yaml's icypeas blocks, in icypeas's own vocabulary."""
+    straight from config/icp.yaml's icypeas blocks, in icypeas's own vocabulary. Rows in `skip` (already pitched)
+    and rows without a growth figure are left out here, so a caller's slice is of companies it can actually screen."""
     q = {**config.provider(cfg, "icypeas"),
          "headcountGrowth": {"min": cfg["growth_pct"], "timespan": f"{cfg.get('growth_months', 6)}months"},
          "type": {"exclude": ["Government Agency", "Nonprofit", "Educational", "Self-Employed", "Self-Owned"]}}
@@ -116,10 +118,11 @@ def growth_list(cfg: dict, call, budget, size: int = 100) -> list[dict]:
     out = []
     for c in data.get("leads") or []:
         d = domain(c.get("website"))
-        if not d or is_ats(d):
+        growth = growth_of(c, cfg.get("growth_months", 6))
+        if not d or is_ats(d) or d in skip or growth is None:
             continue
         out.append({"company": c.get("name"), "domain": d, "size": str(c.get("numberOfEmployees") or ""),
-                    "industries": c.get("industry") or "", "linkedin_url": c.get("url"), "growth": growth_of(c, cfg.get("growth_months", 6))})
+                    "industries": c.get("industry") or "", "linkedin_url": c.get("url"), "growth": growth})
     return out
 
 
