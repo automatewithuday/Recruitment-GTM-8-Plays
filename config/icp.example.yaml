@@ -41,7 +41,7 @@ filters:   # provider vocab verified 2026-12-23
 
 plays:   # per-play overrides, same shape; a dimension not listed keeps the filters above
   "3": { headcount: { icypeas: { headcount: { ">": 49, "<": 301 } } } }
-  "5": { headcount: { blitzapi: { employee_count: { min: 10, max: 100 } } } }
+  "5": { headcount: { blitzapi: { employee_count: { min: 10, max: 100 }, size: { include: ["11-50", "51-200"] } } } }   # size bucket too: employees_on_linkedin is wrong for large chains (2026-12-27)
   "8": { headcount: { icypeas: { headcount: { ">": 49, "<": 501 } } } }
 
 
