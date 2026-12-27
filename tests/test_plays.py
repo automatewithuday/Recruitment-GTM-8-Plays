@@ -1,4 +1,5 @@
 """Plays 2, 3, 5, 6, 7, 8 against fakes (play 1: test_watch.py, play 4: test_play4.py) shaped like the real rows captured on 2026-12-10."""
+import csv
 from datetime import date
 from pathlib import Path
 
@@ -174,7 +175,7 @@ def test_import_shortlist_then_candidates_ready(tmp_path, monkeypatch):
     assert runner.import_shortlist("shortlist.csv", "ServiceNow GRC Architect", "runs/c/candidates.csv") == 0  # idempotent
     c = {"candidates_file": "runs/c/candidates.csv"}
     assert runner.candidates_ready(c, "ServiceNow GRC Architect") == 0  # nobody agreed yet: never claimed
-    text = Path("runs/c/candidates.csv").read_text().replace("12.6,Good Fit,fits,\n", "12.6,Good Fit,fits,yes\n")
+    text = Path("runs/c/candidates.csv").read_text().replace("12.6,7,fits,\n", "12.6,7,fits,yes\n")  # Good Fit imports as 7
     Path("runs/c/candidates.csv").write_text(text)
     assert runner.candidates_ready(c, "ServiceNow GRC Architect") == 1
     assert runner.candidates_ready(c, "Staff Software Engineer") == 0  # role mismatch; play 6 matches by skill instead
@@ -494,3 +495,112 @@ def test_growth_pct_needs_full_history():
     assert companies.growth_pct(short, 6) is None
     full = {"history": [{"date": f"2026-{m:02d}-01", "observedEmployeeCount": c} for m, c in [(5, 100), (6, 100), (7, 105), (8, 110), (9, 115), (10, 118), (11, 120)]]}
     assert companies.growth_pct(full, 6) == 20.0
+
+
+def test_play5_check_runs_under_cap_and_counts_engineering_titles():
+    def call(tool, params=None, body=None, headers=None):
+        if tool == "treg.companies.jobs":
+            assert body["limit"] * 0.00175 <= headers["X-Treg-Route-Max-Cost"], f"limit {body['limit']} cannot fit under the cap"
+            titles = ["Backend Engineer", "Backend Engineer", "Backend Engineer", "Frontend Engineer", "Account Executive", "DevOps Engineer", "Data Engineer"]
+            return {"output": {"jobs": [{"job_title": t, "date_posted": "2026-11-01", "company_name": "Poster"} for t in titles]}}, 0.01
+        if tool.split(":")[0] == "treg.people.search":
+            return {"output": {"people": []}}, 0.0
+        raise AssertionError(tool)
+    t = p5.check("poster.com", cfg(5), call, Budget(1), TODAY)
+    assert t and t["open_roles"] == 4 and "4 open roles" in t["signal"]  # 3 duplicate backend posts count once; the AE is not the function
+
+
+def test_fractional_recruiter_counts_as_recruiter():
+    call = lambda tool, params=None, body=None, headers=None: ({"output": {"people": [{"full_name": "Fay Frac", "title": "Fractional Talent Acquisition Lead", "company": "Tiny"}]}}, 0.0)
+    assert p5.has_recruiter("tiny.com", cfg(5), call, Budget(1), company="Tiny") is True
+
+
+def test_live_roles_strips_query_and_reraises_429():
+    import pytest
+
+    def call(tool, params=None, body=None, headers=None):
+        if tool == p5.JOBS:
+            return {"results": [{"title": "Engineer", "url": "https://www.linkedin.com/jobs/view/engineer-at-x-900000001?trk=public"}]}, 0.001
+        return {"element": {"jobState": "LISTED"}}, 0.001
+    assert p5.live_roles("https://www.linkedin.com/company/x", cfg(5), call, Budget(1))[0] == 1
+
+    def down(tool, params=None, body=None, headers=None):
+        if tool == p5.JOBS:
+            return {"results": [{"title": "Engineer", "url": "https://www.linkedin.com/jobs/view/engineer-at-x-900000001"}]}, 0.001
+        raise TregError("harvestapi.linkedin.job.get: 429 rate limited")
+    with pytest.raises(TregError):
+        p5.live_roles("https://www.linkedin.com/company/x", cfg(5), down, Budget(1))
+
+
+def test_linkedin_key_variants_dedupe():
+    k = companies.linkedin_key
+    assert k("https://www.linkedin.com/in/Ann/") == k("linkedin.com/in/ann?trk=x") == k("http://linkedin.com/in/ann") == "linkedin.com/in/ann"
+    assert k("") == ""
+
+
+def test_play7_cache_keyed_by_query(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    n = {"pulls": 0}
+
+    def call(tool, params=None, body=None, headers=None):
+        n["pulls"] += 1
+        return {"output": {"people": _people(3)}}, 0.01
+    monkeypatch.setattr(p7.llm, "score", lambda people, c: [{"score": 8, "reason": "r", "years_in_role": "2"} for _ in people])
+    runner.run(p7, cfg(7), Budget(1), call, TODAY)
+    runner.run(p7, cfg(7), Budget(1), call, TODAY)
+    assert n["pulls"] == 1  # same query, same day: cached
+    runner.run(p7, {**cfg(7), "talent_query": "staff platform engineers"}, Budget(1), call, TODAY)
+    assert n["pulls"] == 2  # a different query the same day pulls again
+    assert not Path(f"runs/example-us-p7/people-{TODAY:%Y-%m-%d}.json").exists()  # the cache name carries the query hash
+
+
+def test_years_since_blank_for_ended_job():
+    assert p7.years_since("2024-01-01", TODAY) == "2.9"
+    assert p7.years_since("2024-01-01", TODAY, until="2025-03-01") == ""
+    assert p7._person({"name": "A", "title": "CTO", "title_since": "2024-01-01", "title_until": "2025-03-01", "profile_url": "u"})["title_until"] == "2025-03-01"
+
+
+def test_import_tiers_sort_above_zero(tmp_path):
+    src = tmp_path / "shortlist.csv"
+    src.write_text("tier,full_name,current_title,company,location,linkedin_url,stack_years,fit_reasoning\n"
+                   "Strong Fit,Ann,Architect,X,Pune,https://linkedin.com/in/ann,10,fits\n"
+                   "Possible Fit,Bob,Engineer,Y,Pune,https://linkedin.com/in/bob,3,maybe\n")
+    dest = tmp_path / "candidates.csv"
+    dest.write_text(",".join(runner.CANDIDATE_COLUMNS) + "\nCy,Engineer,Z,Austin,https://linkedin.com/in/cy,GRC,5,7,ok,yes\n")
+    runner.import_shortlist(str(src), "GRC", str(dest))
+    rows = {r["name"]: r for r in csv.DictReader(dest.open())}
+    assert rows["Ann"]["score"] == "9" and rows["Bob"]["score"] == "5"
+    for name in ("Ann", "Bob"):
+        rows[name]["agreed"] = "yes"
+    with dest.open("w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=runner.CANDIDATE_COLUMNS)
+        w.writeheader()
+        w.writerows(rows.values())
+    assert [r["name"] for r in runner.candidates({"candidates_file": str(dest)}, "GRC")] == ["Ann", "Cy", "Bob"]
+
+
+def test_play8_gate_runs_before_cache(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    import pytest
+    bench(agreed="")
+    run_dir = Path(f"runs/example-us-p8-{TODAY:%Y-%m-%d}")
+    run_dir.mkdir(parents=True)
+    run_dir.write_text if False else (run_dir / "targets.json").write_text('[{"company": "C", "domain": "c.com", "size": "", "industries": "", "signal": "s", "signal_date": "", "evidence_url": null, "role": "backend engineer"}]')
+    with pytest.raises(SystemExit):
+        runner.run(p8, cfg(8), Budget(1), fake, TODAY)
+
+
+def test_play8_no_contact_row_has_no_linkedin():
+    t = p8._target({"company": "C", "domain": "c.com", "size": "", "industries": "", "linkedin_url": "https://linkedin.com/company/c"}, 20, cfg(8))
+    assert t["linkedin_url"] == "" and t["evidence_url"] == "https://linkedin.com/company/c"
+
+
+def test_llm_ask_runs_claude_without_tools(monkeypatch):
+    from hiring_signals import llm
+    seen = {}
+
+    class R:
+        returncode, stdout, stderr = 0, "{}", ""
+    monkeypatch.setattr(llm.subprocess, "run", lambda argv, **k: seen.update(argv=argv) or R())
+    llm.ask("hi")
+    assert "--tools" in seen["argv"] and seen["argv"][seen["argv"].index("--tools") + 1] == ""

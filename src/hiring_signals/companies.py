@@ -71,6 +71,13 @@ def title_matches(title: str | None, wanted: list[str]) -> bool:
     return any(f" {norm_title(want)} " in t for want in wanted if norm_title(want))
 
 
+def linkedin_key(url: str | None) -> str:
+    """One key for the same profile however it was written: no scheme, no www, no query, no trailing slash, lowercase."""
+    u = (url or "").strip().lower().split("?")[0].split("#")[0]
+    u = u.removeprefix("https://").removeprefix("http://").removeprefix("www.")
+    return u.rstrip("/")
+
+
 def matched_title(title: str | None, wanted: list[str]) -> str | None:
     """The entry of `wanted` that `title` matches, as the list spells it: what an opener may say."""
     return next((w for w in wanted if title_matches(title, [w])), None)

@@ -50,8 +50,11 @@ def describe(cfg: dict) -> str:
     return f"{TOOL} {body(cfg)} then drop companies with a recruiter on staff, then keep only roles HarvestAPI says are LISTED"
 
 
+OWN_JOBS = 25  # own list: hirebase rows under JOBS_CAP ($0.045 / $0.00175); 50 did not fit and treg would refuse with 402
+
+
 def has_recruiter(domain: str, cfg: dict, call, budget, company: str | None = None) -> bool:
-    return spine.person(domain, cfg["recruiter_titles"], call, budget, company=company) is not None
+    return spine.person(domain, cfg["recruiter_titles"], call, budget, company=company, exclude_titles=False) is not None
 
 
 def live_roles(linkedin_url: str, cfg: dict, call, budget) -> tuple[int, str | None]:
@@ -62,7 +65,7 @@ def live_roles(linkedin_url: str, cfg: dict, call, budget) -> tuple[int, str | N
     budget.spent -= LIVE_ROWS * JOB_USD - usd
     seen, live, evidence = set(), 0, None
     for j in data.get("results") or []:
-        title, url = (j.get("title") or "").strip().lower(), j.get("url") or ""
+        title, url = (j.get("title") or "").strip().lower(), (j.get("url") or "").split("?")[0]
         m = re.search(r"(\d{6,})/?$", url)
         if not title or title in seen or not m:
             continue
@@ -70,8 +73,10 @@ def live_roles(linkedin_url: str, cfg: dict, call, budget) -> tuple[int, str | N
         budget.add(JOB_USD)
         try:
             detail, usd = call(JOB, params={"jobId": m.group(1)})
-        except TregError:  # 404: the posting is gone, not charged
-            detail, usd = {}, 0.0
+        except TregError as e:
+            if "404" not in str(e) and "not found" not in str(e).lower():
+                raise  # 429, 5xx, no balance: unknown, not "gone"; find() skips the company and logs it
+            detail, usd = {}, 0.0  # 404: the posting is gone, not charged
         budget.spent -= JOB_USD - usd
         if (detail.get("element") or {}).get("jobState") == "LISTED":
             live += 1
@@ -116,7 +121,9 @@ def find(cfg: dict, call, budget, today: date) -> list[dict]:
 def check(domain: str, cfg: dict, call, budget, today: date) -> dict | None:
     """Own list: the routed jobs endpoint has no LinkedIn company URL to hand HarvestAPI, so the liveness check here
     is play 4's free GET on each post's own URL (404 or 410 means closed)."""
-    jobs = [j for j in companies.jobs(domain, cfg, call, budget, limit=50) if not companies.post_gone(j.get("url"))]
-    if len(jobs) < cfg["min_open_roles"] or has_recruiter(domain, cfg, call, budget, jobs[0].get("company")):
+    jobs = [j for j in companies.jobs(domain, cfg, call, budget, limit=OWN_JOBS)
+            if companies.title_matches(j.get("title"), cfg["job_titles"]) and not companies.post_gone(j.get("url"))]
+    titles = {(j.get("title") or "").strip().lower() for j in jobs}  # distinct titles, the same count discovery uses
+    if len(titles) < cfg["min_open_roles"] or has_recruiter(domain, cfg, call, budget, jobs[0].get("company")):
         return None
-    return _target(domain, jobs[0].get("company") or domain, len(jobs), "", "", cfg, jobs[0].get("url"))
+    return _target(domain, jobs[0].get("company") or domain, len(titles), "", "", cfg, jobs[0].get("url"))

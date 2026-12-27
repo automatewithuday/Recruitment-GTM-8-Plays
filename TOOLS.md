@@ -63,10 +63,10 @@ replays free. treg's docs give keys a 24-hour life, so a weekly rerun of the sam
 | step | tool | code | reserve | measured | limits | quirks | verified |
 |---|---|---|---|---|---|---|---|
 | companies by jobs | `blitzapi.companies.tam-by-jobs` | `p5.TOOL`, `ROW_USD`, `PAGE` | $0.001 a company, 50 a page | $0.001 | `job {title.include, date_posted.last_days, min_per_company}`, `company {employee_count, hq.country_code, industry.include/exclude, size.include, is_agency}`, `max_results` | `industry` takes exact LinkedIn labels, 422 otherwise. `employees_on_linkedin` is wrong for large chains (Marriott read 26), hence the `size.include` buckets. One fixed page, no cursor or sort. | 2026-12-27 |
-| recruiter check | `treg.people.search:flash` | `p5.has_recruiter` via `spine.person` | $0.02 a title | about $0.002 | `recruiter_titles` (Recruiter, Talent Acquisition) | a miss reads as "no recruiter"; `title_excluded` also rejects assistant, interim and fractional recruiters (reviewers) | 2026-12-27 |
+| recruiter check | `treg.people.search:flash` | `p5.has_recruiter` via `spine.person(exclude_titles=False)` | $0.02 a title | about $0.002 | `recruiter_titles` (Recruiter, Talent Acquisition) | a miss reads as "no recruiter"; an assistant, interim or fractional recruiter counts as a recruiter (2026-12-27) | 2026-12-27 |
 | matched jobs | `blitzapi.jobs.company` | `p5.JOBS`, `LIVE_ROWS` | $0.001 a row, 20 rows | $0.001 | `company_linkedin_url`, same `job` filter | one title posted in several countries counts once | 2026-12-27 |
-| liveness | `harvestapi.linkedin.job.get` | `p5.JOB`, `JOB_USD` | $0.001 a job | $0.001; 404 free | `jobId` from the LinkedIn URL | `element.jobState` LISTED or CLOSED. Thunderbird 0 of 16 live, Cerbo 0 of 4. HarvestAPI job search by `companyId` returns 0 for every company (reported to treg). A free GET on LinkedIn job URLs answers 429 after a few requests. | 2026-12-27 |
-| own list | `treg.companies.jobs` | `companies.jobs`, `JOBS_CAP` | $0.045 | — | `limit 50` | at $0.00175 a row the 50-row reserve ($0.0875) does not fit the $0.045 cap: reviewers 2026-12-27, same 402 pattern as play 3; never run live | 2026-12-27 |
+| liveness | `harvestapi.linkedin.job.get` | `p5.JOB`, `JOB_USD` | $0.001 a job | $0.001; 404 free | `jobId` from the LinkedIn URL (query string stripped) | `element.jobState` LISTED or CLOSED. Only a 404 counts as gone; any other error skips the company (2026-12-27). Thunderbird 0 of 16 live, Cerbo 0 of 4. HarvestAPI job search by `companyId` returns 0 for every company (reported to treg). A free GET on LinkedIn job URLs answers 429 after a few requests. | 2026-12-27 |
+| own list | `treg.companies.jobs` | `companies.jobs`, `JOBS_CAP`, `p5.OWN_JOBS` | $0.045 | — | `limit 25` (50 × $0.00175 did not fit the cap: treg would have refused with 402, fixed 2026-12-27) | rows filtered to the function's titles and counted as distinct titles, like discovery; liveness is play 4's free GET; never run live | 2026-12-27 |
 
 ## Play 6: real requirement (`p6_real_requirement.py`)
 
@@ -74,14 +74,14 @@ Play 4's tools with `sort_order desc`, `require_description`, `max_stale_days 45
 
 | step | tool | code | reserve | measured | limits | quirks | verified |
 |---|---|---|---|---|---|---|---|
-| skill | `claude -p --model sonnet` | `llm.skills`, `prompts/skill.md` | not in the budget | Claude Code subscription | batches of 5, 4 workers, 180 s timeout, 4,000 chars of description | a failure returned `{}` silently and the role stood in for the skill; failures now go to `runs/log.jsonl` (2026-12-27) | 2026-12-27 |
+| skill | `claude -p --model sonnet --tools ""` | `llm.skills`, `prompts/skill.md` | not in the budget | Claude Code subscription | batches of 5, 4 workers, 180 s timeout, 6,000 chars of description plus the posted title | a failure drops the target (`no_skill` in the log) instead of letting the title stand in for the skill (2026-12-27) | 2026-12-27 |
 
 ## Play 7: talent map (`p7_talent_map.py`)
 
 | step | tool | code | reserve | measured | limits | quirks | verified |
 |---|---|---|---|---|---|---|---|
 | profiles | `treg.people.search:flash` (exa answers a free-text `q`) | `p7.run`, `ROW_CAP`, `PAGE` | $0.002 a row, 100 rows | $0.007 a call plus $0.001 a row past 10: $0.097 for 100 | 100 rows a call, no paging (`next_cursor` never returned) | `X-Treg-Route-Strict-Filters` is a 422 here: with a free-text `q` no provider can apply location and keywords as filters. exa reads location from `q` and returns each row's location (86 to 90 of 100 in the metro); the same `q` returns mostly the same 100 each run. `title_since` present on 99 of 100. | 2026-12-27 |
-| score | `claude -p --model sonnet` | `llm.score`, `prompts/score.md` | not in the budget | Claude Code subscription | batches of 5; 600 chars of summary a profile | 0 failures live; a failed batch scores 0 and would reach the bench (reviewers) | 2026-12-27 |
+| score | `claude -p --model sonnet --tools ""` | `llm.score`, `prompts/score.md` | not in the budget | Claude Code subscription | batches of 5; 600 chars of summary a profile; caches keyed by date and a hash of query, location, keywords and limit | 0 failures live; a failed batch is left out of the bench and scored again on a rerun (2026-12-27) | 2026-12-27 |
 
 ## Play 8: unposted role (`p8_unposted_role.py`)
 

@@ -11,7 +11,7 @@ import sys
 from datetime import date
 from pathlib import Path
 
-from . import log, spine
+from . import companies, log, spine
 from .budget import BudgetExceeded
 from .treg import TregError
 from .cache import RunDir
@@ -46,6 +46,7 @@ def read_companies(path: str) -> list[str]:
 
 
 CANDIDATE_COLUMNS = ["name", "title", "company", "location", "linkedin_url", "role", "years_in_role", "score", "reason", "agreed"]
+TIER_SCORE = {"strong fit": "9", "good fit": "7", "possible fit": "5"}  # recruiter-pipeline tiers on play 7's 1-10 scale, so imports sort with the bench
 
 
 def import_shortlist(src: str, role: str, dest: str) -> int:
@@ -53,16 +54,17 @@ def import_shortlist(src: str, role: str, dest: str) -> int:
     candidates.csv, `agreed` left empty. Rows already there (same LinkedIn URL) are kept as they are."""
     out = Path(dest)
     have = list(csv.DictReader(out.open())) if out.exists() else []
-    urls = {(r.get("linkedin_url") or "").strip().lower() for r in have}
+    urls = {companies.linkedin_key(r.get("linkedin_url")) for r in have}
     added = 0
-    with Path(src).open() as f:
+    with Path(src).open(encoding="utf-8-sig", newline="") as f:
         for r in csv.DictReader(f):
-            url = (r.get("linkedin_url") or "").strip().lower()
+            url = companies.linkedin_key(r.get("linkedin_url"))
             if not url or url in urls:
                 continue
             have.append({"name": r.get("full_name", ""), "title": r.get("current_title", ""), "company": r.get("company", ""),
                          "location": r.get("location", ""), "linkedin_url": r.get("linkedin_url", ""), "role": role,
-                         "years_in_role": r.get("stack_years", ""), "score": r.get("tier", ""), "reason": r.get("fit_reasoning", ""), "agreed": ""})
+                         "years_in_role": r.get("stack_years", ""), "score": TIER_SCORE.get((r.get("tier") or "").strip().lower(), r.get("tier", "")),
+                         "reason": r.get("fit_reasoning", ""), "agreed": ""})
             urls.add(url)
             added += 1
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -122,6 +124,8 @@ def run(play, cfg: dict, budget, call, today: date | None = None, companies: lis
     today = today or date.today()
     if hasattr(play, "run"):
         return play.run(cfg, budget, call, today)
+    if hasattr(play, "gate"):
+        play.gate(cfg)  # play 8: no agreed candidate, no run, cached targets or not
     # dated: a rerun the same day is free, a new day discovers again (last week's rows stay deduped via pitched_domains)
     run_dir = RunDir(f"{cfg['slug']}-p{cfg['play']}-{today:%Y-%m-%d}" + (f"-{cfg['list_name']}" if cfg.get("list_name") else ""))
     seen = pitched_domains(suppression=cfg.get("suppression_file"))

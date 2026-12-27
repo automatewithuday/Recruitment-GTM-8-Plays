@@ -10,11 +10,13 @@ never touches a row already there (its `agreed` mark included), so imported shor
 and last month's agreed people survive the Friday refresh.
 """
 import csv
+import hashlib
+import json
 import re
 import sys
 from datetime import date
 
-from .. import llm
+from .. import companies, llm
 from ..cache import RunDir
 
 NAME = "talent map"
@@ -36,6 +38,7 @@ def _person(p: dict) -> dict:
     g = lambda *ks: next((p[k] for k in ks if p.get(k)), "")
     row = {"name": g("full_name", "name"), "title": g("title", "job_title", "headline"), "company": g("company", "company_name", "organization"),
             "location": g("location", "country"), "linkedin_url": g("linkedin_url", "profile_url", "linkedin", "url"), "title_since": g("title_since"),
+            "title_until": g("title_until", "end_date"),
             "summary": str(g("summary", "description", "snippet"))[:600]}
     if not row["title"]:
         m = re.search(r"Title: ([^|]+)", row["summary"])
@@ -43,10 +46,10 @@ def _person(p: dict) -> dict:
     return row
 
 
-def years_since(since: str, today: date) -> str:
-    """'2024-09-01' -> '2.3' at 2026-12-27; '' when the provider gave no date."""
+def years_since(since: str, today: date, until: str = "") -> str:
+    """'2024-09-01' -> '2.3' at 2026-12-27; '' when the provider gave no date or the job has ended."""
     m = re.match(r"(\d{4})-(\d{2})(?:-(\d{2}))?", since or "")
-    if not m:
+    if not m or until:
         return ""
     d = date(int(m.group(1)), int(m.group(2)), int(m.group(3) or 1))
     return f"{max((today - d).days, 0) / 365.25:.1f}"
@@ -70,8 +73,9 @@ def run(cfg: dict, budget, call, today: date) -> list[dict]:
     run_dir = RunDir(f"{cfg['slug']}-p7")
     bench_path = run_dir.path / "candidates.csv"
     bench = read_bench(bench_path)
-    known = {(r.get("linkedin_url") or "").strip().lower() for r in bench} - {""}
-    people = run_dir.read(f"people-{today:%Y-%m-%d}")  # dated: the Friday refresh pulls again, a rerun the same day is free
+    known = {companies.linkedin_key(r.get("linkedin_url")) for r in bench} - {""}
+    tag = f"{today:%Y-%m-%d}-" + hashlib.sha1(json.dumps([cfg["talent_query"], cfg["talent_location"], cfg["talent_keywords"], cfg["limit"]]).encode()).hexdigest()[:8]
+    people = run_dir.read(f"people-{tag}")  # dated and keyed by the query: a rerun the same day is free, a changed query pulls again
     if people is None:
         people, cursor, want = [], None, cfg["limit"]
         while want > 0:  # exa does not page, so one run brings at most PAGE new profiles; the loop is for a provider that does
@@ -88,25 +92,25 @@ def run(cfg: dict, budget, call, today: date) -> list[dict]:
             budget.spent -= cap - usd
             out = data.get("output") or {}
             got = [_person(p) for p in out.get("people") or []]
-            people += [p for p in got if p["name"] and p["linkedin_url"].strip().lower() not in known]
+            people += [p for p in got if p["name"] and companies.linkedin_key(p["linkedin_url"]) not in known]
             cursor, want = out.get("next_cursor"), want - page
             if not got or not cursor:
                 break
-        run_dir.write(f"people-{today:%Y-%m-%d}", people)
-    scored = run_dir.read(f"scored-{today:%Y-%m-%d}")
+        run_dir.write(f"people-{tag}", people)
+    scored = run_dir.read(f"scored-{tag}")
     if scored is None:
         scores = llm.score(people, cfg)
         failed = sum(1 for s in scores if not s["score"] and not s["reason"])  # a batch Sonnet never answered
         scored = [{**p, "role": cfg["talent_role"], **s, "agreed": ""} for p, s in zip(people, scores)]
         for r in scored:
-            r["years_in_role"] = years_since(r.get("title_since"), today) or r["years_in_role"]  # the provider's date beats Sonnet's guess
+            r["years_in_role"] = years_since(r.get("title_since"), today, r.get("title_until") or "") or r["years_in_role"]  # the provider's date beats Sonnet's guess
         scored.sort(key=lambda r: -(r.get("score") or 0))
         if failed:
             print(f"play 7: {failed} of {len(scored)} profiles not scored (claude -p failed); they are left out and scored again on a rerun", file=sys.stderr)
         else:
-            run_dir.write(f"scored-{today:%Y-%m-%d}", scored)
+            run_dir.write(f"scored-{tag}", scored)
     # the shortlist is the top N of this pull; people already on the bench are left out of it, never replaced by the next N
-    top = [r for r in scored[: cfg["shortlist"]] if r["linkedin_url"].strip().lower() not in known and r.get("score")]
+    top = [r for r in scored[: cfg["shortlist"]] if companies.linkedin_key(r["linkedin_url"]) not in known and r.get("score")]
     with bench_path.open("w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=COLUMNS, extrasaction="ignore")
         w.writeheader()

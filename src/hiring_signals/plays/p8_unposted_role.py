@@ -31,9 +31,12 @@ def _needs_candidate(cfg: dict) -> None:
                          f"or import-shortlist --role {cfg['talent_role']!r}")
 
 
+gate = _needs_candidate  # the runner calls it before reading any cache
+
+
 def _target(c: dict, growth, cfg: dict) -> dict:
     return {**c, "signal": f"Headcount +{growth}% in {cfg.get('growth_months', 6)} months, no {cfg['talent_role']} posting",
-            "signal_date": "", "evidence_url": c.get("linkedin_url"), "role": cfg["talent_role"],
+            "signal_date": "", "evidence_url": c.get("linkedin_url"), "linkedin_url": "", "role": cfg["talent_role"],  # the company page is evidence, not the contact's profile
             "growth_pct": growth, "contact_titles": cfg["leader_titles"]}
 
 

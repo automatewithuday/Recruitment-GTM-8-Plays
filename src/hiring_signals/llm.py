@@ -14,7 +14,7 @@ MODEL = "sonnet"  # the only model these steps run; no Haiku
 
 
 def ask(prompt: str) -> str:
-    r = subprocess.run(["claude", "-p", "--model", MODEL, "--output-format", "text"],
+    r = subprocess.run(["claude", "-p", "--model", MODEL, "--output-format", "text", "--tools", ""],  # no tools: it reads untrusted post text inside this repo
                        input=prompt, capture_output=True, text=True, timeout=180)
     if r.returncode != 0:
         raise RuntimeError(f"claude -p failed: {r.stderr.strip()[:300]}")
