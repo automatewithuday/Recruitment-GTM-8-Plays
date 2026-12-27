@@ -2,8 +2,9 @@
 import json
 import shutil
 import subprocess
+from datetime import date, timedelta
 
-from . import config
+from . import config, log
 
 MIN_TREG = (1, 3)  # first CLI with `treg --json call`, which treg.py parses
 
@@ -47,6 +48,9 @@ def run(config_path: str = "campaign.json") -> int:
         print(f"{'ok   ' if bal >= 5 else 'warn '} treg balance ${bal:.2f}" + ("" if bal >= 5 else "  → a 5-company test of every play is about $5: treg topup"))
 
     line(shutil.which("claude"), "claude CLI on PATH (plays 6 and 7)", "install Claude Code: https://claude.com/claude-code")
+
+    errs = log.read(since=(date.today() - timedelta(days=7)).isoformat(), kinds=("error", "row_error", "budget"))
+    print(f"{'ok   ' if not errs else 'warn '} {len(errs)} logged errors in the last 7 days" + ("  → uv run hiring-signals tools --errors" if errs else ""))
 
     try:
         cfg = config.load(config_path)

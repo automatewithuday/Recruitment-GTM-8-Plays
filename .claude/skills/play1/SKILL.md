@@ -1,0 +1,35 @@
+---
+name: play1
+description: Play 1, the empty seat. A leader of your function just left a watched company; pitch the senior leader still there before the backfill search starts. Monday, after the weekly leader snapshot.
+argument-hint: "[count] [country] [function] [FILE.csv]"
+---
+
+# Play 1: the empty seat
+
+A leader of your function just left a company. Reach the most senior leader still there (or the CEO at a
+small company) before the backfill search starts.
+
+The play, in the words you would give Claude Code:
+
+```
+Find {leader titles} who left their company recently.
+For each company they left, find the most senior leader still there (or the CEO under 50 employees).
+Get their verified work email.
+Save a table: company, role that opened, person to contact, email, date of the departure, opener.
+```
+
+**Source.** Our own detector (`watch.py`): a monthly icypeas watchlist of growing ICP companies
+(`uv run hiring-signals watch build`), a weekly $0 Apollo snapshot of their leaders (`watch snapshot`, which
+`week mon` takes first), the diff of the two newest snapshots under `runs/watch/leaders-*.csv`, and an Apollo
+enrich ($0.026) that confirms each departure and gives the departed person's name. The play needs two
+snapshots; with one it says so and returns nothing. Own list: PredictLeads `leaves` events ($0.04 a domain).
+
+**CLI.** `uv run hiring-signals play1 campaign.json --budget 1 --max 5`
+
+**Read in the CSV.** `signal` names who left and where they went; `role` and `left_title` are the seat that
+opened; `signal_date` is the newer snapshot's date (the departure happened between the two snapshots, not on
+that day). `size` decides whether executives came first on the ladder. The opener has no `{offer}`.
+
+**Cadence.** Monday (`/week mon`). Watchlist monthly.
+
+Run procedure: follow `.claude/skills/_run/RUN.md`.

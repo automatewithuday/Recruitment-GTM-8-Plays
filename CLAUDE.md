@@ -24,7 +24,8 @@ shortlist, mark `agreed`.
 ## Commands
 
 ```
-uv run hiring-signals check [campaign.json]                             # treg CLI, sign-in, balance, claude, config, icp; free
+uv run hiring-signals check [campaign.json]                             # treg CLI, sign-in, balance, claude, config, icp, logged errors; free
+uv run hiring-signals tools [--since DATE] [--errors]                   # calls, spend, errors per treg tool from runs/log.jsonl, drift vs TOOLS.md; free
 uv run hiring-signals watch build campaign.json --budget 1             # play 1 watchlist: 1,000 growing ICP companies, about $0.38, monthly
 uv run hiring-signals watch snapshot campaign.json --budget 0          # this week's leaders at those companies, Apollo, $0 (week mon does it)
 uv run hiring-signals play1 campaign.json --budget 1 --max 5            # empty seat: diff of the two newest snapshots
@@ -84,7 +85,13 @@ already in any `runs/*/plays.csv` or in `runs/suppression.csv` are never pitched
   `:flash` too. Only `valid` verdicts are sent to. `routes` is the one place Pro runs, to
   re-measure. `treg.py` sends an Idempotency-Key on every call; never add a retry that bypasses it.
 - Price constants (`ROW_USD`, `*_CAP`) are reservations; every call settles to the charge treg
-  reports. When a dry run and `treg balance` disagree, fix the constant from the ledger.
+  reports. When a dry run and `treg balance` disagree, fix the constant from the ledger, and the row in `TOOLS.md`.
+- `TOOLS.md` is the directory: one row per tool per play (reserve, measured price, limits, quirks, verified date).
+  A new tool or a changed price gets its row the same commit. Every treg call, `claude -p` failure, row error, budget
+  stop and run is one line in `runs/log.jsonl` (`log.py`); `tools` reads it and names any tool the log saw that
+  `TOOLS.md` does not list. Run `tools --errors --since <today>` after every play.
+- Independent review of all eight plays, 2026-12-27: `docs/reviews/2026-12-27-play-review.md`. Fix a finding only
+  after Uday picks it; code defects get a test each; proposals (thresholds, titles, copy, ICP) he edits.
 
 ## Layout
 
@@ -92,7 +99,9 @@ already in any `runs/*/plays.csv` or in `runs/suppression.csv` are never pitched
 src/hiring_signals/
   cli.py        subcommands built from plays.MODULES, plus check, routes and import-shortlist
   check.py      setup check: treg CLI version, sign-in, balance, claude on PATH, campaign.json, icp
-  treg.py       `treg --json call` wrapper: exact charge, call id, idempotency key, route notes
+  treg.py       `treg --json call` wrapper: exact charge, call id, idempotency key, route notes; logs every call
+  log.py        runs/log.jsonl: context(play, slug), event(kind, ...), read(since, kinds)
+  tools.py      the `tools` report: spend and errors per tool, drift check against TOOLS.md
   runner.py     targets -> person -> email -> opener -> csv, dated cache, dedup, suppression
   spine.py      person(), email(), opener(), write_csv()  (steps 2 to 4 of every play)
   routes.py     the Pro vs Flash benchmark on a list of domains
@@ -102,7 +111,10 @@ src/hiring_signals/
   config.py     campaign.json + config/icp.yaml loader; for_play() flattens for one play; provider() one provider's filters
   plays/        p1_empty_seat ... p8_unposted_role: NAME, HELP, estimate, describe, find, check
 config/         icp.example.yaml (tracked), icp.yaml (the agency's, ignored)
-.claude/commands/ setup, play1 ... play8, week, talent-map: the prompts that drive the commands
+TOOLS.md        every treg tool each play calls: reserve, measured price, limits, quirks, verified date
+docs/reviews/   dated review reports (2026-12-27: eight independent play reviews, one file per play under parts/)
+.claude/skills/ play1 ... play8 (SKILL.md each: signal, CLI line, what to read in the CSV, cadence); _run/RUN.md is the shared run procedure
+.claude/commands/ setup, week: the two prompts that are not a play
 .claude/hooks/  config-lock.sh: refuses edits under config/ once the ICP is approved
 DECISIONS.md    dated decisions, one line each; CLAUDE.md keeps only what is still true
 ```

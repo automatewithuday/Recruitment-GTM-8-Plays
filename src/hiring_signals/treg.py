@@ -9,6 +9,8 @@ import json
 import subprocess
 import sys
 
+from . import log
+
 last_call_id: str | None = None  # ponytail: the latest call id, for `treg mark`/`feedback` by hand; no plumbing
 
 
@@ -32,10 +34,20 @@ def call(tool: str, params: dict | None = None, body: dict | None = None,
         argv += ["--data", json.dumps(body)]
     for k, v in {"Idempotency-Key": _key(tool, params, body), **(headers or {})}.items():  # a caller's key wins (routes salts its own)
         argv += ["-H", f"{k}: {v}"]
+    t0 = log.now_ms()
     r = subprocess.run(argv, capture_output=True, text=True)
     if r.returncode != 0 and "Timeout" in r.stderr:
         r = subprocess.run(argv, capture_output=True, text=True)  # same key: a replay, not a second charge
     out = r.stdout.strip()
+    try:
+        return _parse(tool, out, r, t0)
+    except TregError as e:
+        log.event("error", tool=tool, call_id=last_call_id, ms=log.now_ms() - t0, error=str(e)[:300])
+        raise
+
+
+def _parse(tool: str, out: str, r, t0: int) -> tuple[dict, float]:
+    global last_call_id
     if not out.startswith('{"result"'):
         if r.returncode != 0 and not out:
             raise TregError(r.stderr.strip()[-500:])
@@ -45,13 +57,15 @@ def call(tool: str, params: dict | None = None, body: dict | None = None,
     last_call_id = tr.get("call_id")
     data = j.get("result")
     status = tr.get("http_status") or 200
+    usd = (tr.get("charged_micro") or 0) / 1e6
     if status >= 400:
         msg = data.get("message") or data.get("detail") or data.get("error") if isinstance(data, dict) else data
         raise TregError(f"{tool}: {status} {msg}")
     if isinstance(data, dict) and data.get("error"):  # provider 4xx arrives inside a 200
         raise TregError(f"{tool}: {data['error']}")
     inner = (data.get("_treg") or {}) if isinstance(data, dict) else {}  # route variant rides in a header only, not here
-    notes = [k for k in ("incomplete", "ignored_filters", "strict_filtered") if inner.get(k)]
+    notes = {k: inner[k] for k in ("incomplete", "ignored_filters", "strict_filtered") if inner.get(k)}
     if notes:
-        print(f"treg {tool}: " + " ".join(f"{k}={inner[k]}" for k in notes), file=sys.stderr)
-    return data, (tr.get("charged_micro") or 0) / 1e6
+        print(f"treg {tool}: " + " ".join(f"{k}={v}" for k, v in notes.items()), file=sys.stderr)
+    log.event("call", tool=tool, status=status, usd=usd, call_id=last_call_id, ms=log.now_ms() - t0, **({"notes": notes} if notes else {}))
+    return data, usd

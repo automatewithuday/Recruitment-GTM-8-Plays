@@ -2,6 +2,7 @@
 hiring-signals talent-map  (= play7)      hiring-signals week mon|wed|fri campaign.json --budget N
 hiring-signals import-shortlist shortlist.csv --role "ServiceNow GRC Architect" --into runs/<slug>/candidates.csv
 hiring-signals check [campaign.json]      treg CLI, sign-in, balance, claude, config: free
+hiring-signals tools [--since DATE] [--errors]   calls, spend and errors per treg tool (runs/log.jsonl vs TOOLS.md): free
 hiring-signals watch build|snapshot campaign.json --budget N   play 1's watchlist (icypeas) and weekly leader snapshot (Apollo, $0)
 
 --budget 0 is a dry run: prints what the play would search and the worst-case cost,
@@ -12,7 +13,7 @@ import sys
 from datetime import date
 from pathlib import Path
 
-from . import check, companies, config, env, plays, routes, runner, spine, treg, watch
+from . import check, companies, config, env, log, plays, routes, runner, spine, tools, treg, watch
 from .budget import Budget, BudgetExceeded
 
 
@@ -28,6 +29,7 @@ def run_one(n: int, a, cfg_all: dict, call=treg.call, today: date | None = None)
         cfg["max_companies"] = a.max
         cfg["limit"] = a.max  # play 7: profiles to pull
     play = plays.get(n)
+    log.context(play=n, slug=cfg["slug"])
     companies = runner.read_companies(a.companies) if a.companies else None
     if a.companies:
         cfg["list_name"] = Path(a.companies).stem  # own-list runs get their own dated folder
@@ -46,7 +48,9 @@ def run_one(n: int, a, cfg_all: dict, call=treg.call, today: date | None = None)
         rows = runner.run(play, cfg, budget, call, today, companies)
     except BudgetExceeded as e:
         print(f"stopped: {e}", file=sys.stderr)
+        log.event("run", budget=a.budget, est=round(est, 4), spent=round(budget.spent, 4), stopped="budget")
         return 2
+    log.event("run", budget=a.budget, est=round(est, 4), rows=len(rows), spent=round(budget.spent, 4))
     tag = "" if n == 7 else f"-{(today or date.today()):%Y-%m-%d}" + (f"-{cfg['list_name']}" if cfg.get("list_name") else "")
     out = f"runs/{cfg['slug']}-p{n}{tag}/" + ("candidates.csv" if n == 7 else "plays.csv")
     print(f"{len(rows)} rows · spent ${budget.spent:.4f} · {out}")
@@ -56,6 +60,7 @@ def run_one(n: int, a, cfg_all: dict, call=treg.call, today: date | None = None)
 def run_watch(what: str, a, cfg_all: dict, call=treg.call, today: date | None = None) -> int:
     """watch build: the growing ICP watchlist from icypeas. watch snapshot: this week's leaders from Apollo, $0."""
     cfg = config.for_play(cfg_all, 1)
+    log.context(play=f"watch-{what}", slug=cfg["slug"])
     today = today or date.today()
     if what == "build":
         est = cfg["watch_companies"] * companies.GROWTH_ROW_USD
@@ -80,6 +85,7 @@ def run_watch(what: str, a, cfg_all: dict, call=treg.call, today: date | None = 
 
 def run_routes(a, cfg_all: dict, call=treg.call, today: date | None = None) -> int:
     cfg = config.for_play(cfg_all, 4)  # any play: only slug and contact_titles are read
+    log.context(play="routes", slug=cfg["slug"])
     src = a.companies or routes.newest_plays_csv()
     if not src:
         print("no domains: pass --companies FILE or run a play first", file=sys.stderr)
@@ -130,9 +136,15 @@ def main(argv=None) -> int:
     common(wt)
     c = sub.add_parser("check", help="treg CLI, sign-in, balance, claude on PATH, campaign.json; spends nothing")
     c.add_argument("config", nargs="?", default="campaign.json")
+    t = sub.add_parser("tools", help="calls, spend and errors per treg tool from runs/log.jsonl, checked against TOOLS.md; free")
+    t.add_argument("--since", help="ISO date; default: everything")
+    t.add_argument("--errors", action="store_true", help="list the error, row_error and budget events instead")
     a = ap.parse_args(argv)
     if a.cmd == "check":
         return check.run(a.config)
+    if a.cmd == "tools":
+        print(tools.errors(a.since) if a.errors else tools.summary(a.since))
+        return 0
     if a.cmd == "import-shortlist":
         n = runner.import_shortlist(a.shortlist, a.role, a.into)
         print(f"{n} candidates added to {a.into} · mark agreed=yes after speaking to each")

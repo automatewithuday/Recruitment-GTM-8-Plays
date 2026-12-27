@@ -11,7 +11,7 @@ import sys
 from datetime import date
 from pathlib import Path
 
-from . import spine
+from . import log, spine
 from .budget import BudgetExceeded
 from .treg import TregError
 from .cache import RunDir
@@ -153,8 +153,10 @@ def run(play, cfg: dict, budget, call, today: date | None = None, companies: lis
         except TregError as e:
             row["flags"].append("error")
             print(f"{t['domain']}: {str(e)[:160]}", file=sys.stderr)
-        except BudgetExceeded:
+            log.event("row_error", domain=t["domain"], error=str(e)[:300])
+        except BudgetExceeded as e:
             row["flags"].append("budget")
+            log.event("budget", domain=t["domain"], spent=round(budget.spent, 4), error=str(e))
             rows.append(_finish(row, cfg))
             run_dir.write("rows", rows)
             spine.write_csv(run_dir.path / "plays.csv", rows)

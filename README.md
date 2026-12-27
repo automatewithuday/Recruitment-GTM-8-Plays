@@ -64,7 +64,9 @@ estimate, asks before spending over $1, runs, and shows the rows.
 | 8 Unposted role | Growing, no post for your candidate's role | Team lead | icypeas growth list, jobs search | about $0.30 |
 
 Costs are what the live tests spent on 10 Dec 2026 (play 4: 23 Dec 2026). Every treg call carries a price ceiling
-and every run a budget cap; a run stops at the cap and keeps what it has.
+and every run a budget cap; a run stops at the cap and keeps what it has. [TOOLS.md](TOOLS.md) lists every tool
+each play calls with its reserve, measured price, provider limits and known quirks. Every call, failure and run is
+one line in `runs/log.jsonl`; `uv run hiring-signals tools` sums it per tool and `tools --errors` lists the failures.
 
 Routes: every people and email step runs treg's Flash route (cheaper providers first) with
 verification on each email find, so only `valid` addresses reach the CSV. A benchmark on

@@ -6,6 +6,8 @@ import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from . import log
+
 PROMPTS = Path(__file__).parent / "prompts"
 BATCH = 5
 MODEL = "sonnet"  # the only model these steps run; no Haiku
@@ -33,7 +35,8 @@ def _batched(items: list, prompt_file: str, fn=ask, workers: int = 4) -> list[di
         payload = {str(i): it for i, it in enumerate(batch, 1)}
         try:
             out = extract_json(fn(f"{head}\n\nITEMS:\n{json.dumps(payload, ensure_ascii=False)}"))
-        except Exception:
+        except Exception as e:  # the run goes on with empty results; the log keeps the reason
+            log.event("error", tool=f"claude -p {MODEL}", prompt=prompt_file, items=len(batch), error=str(e)[:300])
             return [{} for _ in batch]
         return [out.get(str(i)) if isinstance(out.get(str(i)), dict) else {} for i in range(1, len(batch) + 1)]
 
