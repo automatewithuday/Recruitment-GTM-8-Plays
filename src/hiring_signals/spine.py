@@ -52,10 +52,8 @@ def person(domain: str, titles: list[str], call, budget, company: str | None = N
     return None
 
 
-def email(domain: str, who: dict, call, budget) -> dict:
+def _find_email(body: dict, call, budget) -> dict:
     budget.add(EMAIL_CAP)
-    body = {"linkedin_url": who["linkedin_url"]} if who.get("linkedin_url") else {"domain": domain, "full_name": who["contact_name"]}
-    body.setdefault("domain", domain)
     data, usd = call(EMAIL, body=body,
                      headers={"X-Treg-Route-Max-Cost": EMAIL_CAP, "X-Treg-Route-Verify": "true", "X-Treg-Route-Domain-Match": "strict"})
     budget.spent -= EMAIL_CAP - usd
@@ -66,6 +64,19 @@ def email(domain: str, who: dict, call, budget) -> dict:
     if out.get("email") and (tr.get("domain_match") is False or tr.get("outcome") == "weak"):
         verdict = "off_domain"  # the finder's best answer sits on another company's domain: read before sending
     return {"email": out.get("email"), "email_verified": verdict}
+
+
+def email(domain: str, who: dict, call, budget) -> dict:
+    """By LinkedIn URL first. When that lands on another company's domain (the finders still hold the previous
+    employer for someone months into a job: 3 of 5 rows in play 2's first live run, 2026-12-23), one retry by
+    name and domain, which cannot answer with the old employer. The retry wins only when it finds a real address."""
+    body = {"linkedin_url": who["linkedin_url"], "domain": domain} if who.get("linkedin_url") else {"domain": domain, "full_name": who["contact_name"]}
+    got = _find_email(body, call, budget)
+    if got["email_verified"] == "off_domain" and "linkedin_url" in body and who.get("contact_name"):
+        again = _find_email({"domain": domain, "full_name": who["contact_name"]}, call, budget)
+        if again.get("email") and again["email_verified"] != "off_domain":
+            return again
+    return got
 
 
 def phone(domain: str, who: dict, call, budget) -> dict:

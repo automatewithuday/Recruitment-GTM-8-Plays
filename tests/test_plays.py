@@ -183,3 +183,23 @@ def test_person_rejects_other_company_and_flags_off_domain_email():
     assert who["contact_name"] == "Right One"
     assert spine.email("cirasync.com", who, call, Budget(1))["email_verified"] == "off_domain"
 
+
+def test_email_retries_by_name_when_linkedin_lands_on_old_employer():
+    from hiring_signals import spine
+    seen = []
+
+    def call(tool, params=None, body=None, headers=None):
+        seen.append(body)
+        if "linkedin_url" in body:
+            return {"output": {"email": "f@oldco.com"}, "_treg": {"domain_match": False, "verification": {"verdict": "valid"}}}, 0.004
+        return {"output": {"email": "fadi@newco.com"}, "_treg": {"domain_match": True, "verification": {"verdict": "valid"}}}, 0.004
+    who = {"contact_name": "Fadi A", "linkedin_url": "https://linkedin.com/in/fadi"}
+    b = Budget(1)
+    assert spine.email("newco.com", who, call, b) == {"email": "fadi@newco.com", "email_verified": "valid"}
+    assert seen[1] == {"domain": "newco.com", "full_name": "Fadi A"} and abs(b.spent - 0.008) < 1e-9
+
+    def still_old(tool, params=None, body=None, headers=None):  # the retry finds nothing: the first answer stays, flagged
+        return ({"output": {"email": "f@oldco.com"}, "_treg": {"domain_match": False, "verification": {"verdict": "valid"}}} if "linkedin_url" in body
+                else {"output": {}, "_treg": {}}), 0.004
+    assert spine.email("newco.com", who, still_old, Budget(1))["email_verified"] == "off_domain"
+
