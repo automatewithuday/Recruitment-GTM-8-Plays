@@ -62,6 +62,8 @@ already in any `runs/*/plays.csv` or in `runs/suppression.csv` are never pitched
   `agreed` set to yes that fit the pitch: by the named skill's words against title and reason when
   the play found one (play 6), else by role (`runner.candidates`). The `candidates` column shows the
   top 3 anonymised (years, title, why). Zero changes the offer line to "a shortlist within a week".
+  Play 8 refuses to run with zero agreed rows for `talent_role` (`p8._needs_candidate`): its opener says
+  "I'm working with a {role}".
 - Never send. Hand the CSV to the agency to load into their sending tool after reading it.
 - ICP filters live in `config/icp.yaml`; thresholds, titles and openers in campaign.json.
   Propose a change there; do not hard-code one. The yaml holds only what code reads: filters,

@@ -85,6 +85,7 @@ def fake(tool, params=None, body=None, headers=None):
     if tool == "predictleads.companies.news_events":
         return {"data": [{"attributes": {"job_title": "VP Engineering", "headline": "VP Engineering leaves Acme", "effective_date": "2026-11-01"}}]}, 0.04
     if tool == "treg.companies.jobs.search":
+        assert body["limit"] * 0.02 <= headers["X-Treg-Route-Max-Cost"], "TheirStack's reserve must fit or a hirebase miss is never checked twice"
         return {"output": {"jobs": [] if body["domain"] == "cirasync.com" else [{"title": "backend engineer"}]}}, 0.0015
     if tool == "blitzapi.companies.tam-by-jobs":
         li = lambda n: f"https://www.linkedin.com/company/{n}"
@@ -210,8 +211,28 @@ def test_play7_candidates_csv(tmp_path, monkeypatch):
     assert runner.candidates_ready({"candidates_file": "runs/example-us-p7/candidates.csv"}, "backend engineer") == 1
 
 
+BENCH = "runs/example-us-p7/candidates.csv"
+
+
+def bench(agreed="yes"):
+    Path(BENCH).parent.mkdir(parents=True, exist_ok=True)
+    Path(BENCH).write_text(",".join(runner.CANDIDATE_COLUMNS) + f"\nA,Senior Backend Engineer,X,Austin,https://linkedin.com/in/a,backend engineer,4,9,go,{agreed}\n")
+
+
+def test_play8_refuses_without_an_agreed_candidate(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    bench(agreed="")
+    import pytest
+
+    def no_call(*a, **k):
+        raise AssertionError("spent before the gate")
+    with pytest.raises(SystemExit, match="agreed backend engineer"):
+        runner.run(p8, cfg(8), Budget(2), no_call, TODAY)
+
+
 def test_play8_skips_pitched_in_find(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
+    bench()
     Path("runs/old-p8").mkdir(parents=True)
     Path("runs/old-p8/plays.csv").write_text("domain\ncirasync.com\n")
     c = {**cfg(8), "max_companies": 1}
@@ -220,8 +241,10 @@ def test_play8_skips_pitched_in_find(tmp_path, monkeypatch):
 
 def test_play8_unposted_role(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
+    bench()
     rows = runner.run(p8, cfg(8), Budget(2), fake, TODAY)
     assert [r["domain"] for r in rows] == ["cirasync.com"] and rows[0]["role"] == "backend engineer"
+    assert rows[0]["candidates_ready"] == 1 and rows[0]["candidates"].startswith("4y · Senior Backend Engineer")
     assert "+38%" in rows[0]["signal"]  # the company's growth, not the threshold
     assert rows[0]["contact_title"] == "VP Engineering"
 

@@ -89,11 +89,16 @@ def jobs(domain_: str, cfg: dict, call, budget, limit: int = 50) -> list[dict]:
     return [_job_row(j) for j in (data.get("output") or {}).get("jobs") or []]
 
 
+POSTING_CAP = 0.025  # hirebase $0.00175 a row, then TheirStack $0.02 a row on a miss; a miss is free on both (ledger 2026-12-27)
+
+
 def has_posting_for(domain_: str, title: str, cfg: dict, call, budget) -> bool:
-    budget.add(JOBS_CAP)
-    data, usd = call("treg.companies.jobs.search", body={"domain": domain_, "title": title, "limit": 5},
-                     headers={"X-Treg-Route-Max-Cost": JOBS_CAP})
-    budget.spent -= JOBS_CAP - usd
+    """One live post with that title at that domain. Limit 1 is enough to know, and keeps TheirStack's reserve
+    (limit x $0.02) under the cap so a hirebase miss gets a second index; at limit 5 only hirebase was ever asked."""
+    budget.add(POSTING_CAP)
+    data, usd = call("treg.companies.jobs.search", body={"domain": domain_, "title": title, "limit": 1},
+                     headers={"X-Treg-Route-Max-Cost": POSTING_CAP})
+    budget.spent -= POSTING_CAP - usd
     return bool((data.get("output") or {}).get("jobs"))
 
 
