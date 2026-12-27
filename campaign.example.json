@@ -118,11 +118,13 @@
     "6": {
       "stale_days": 0,
       "max_stale_days": 45,
-      "require_description": true
+      "require_description": true,
+      "offer_with_candidates": "I know {n} engineer{s} with that background."
     },
     "7": {
       "limit": 100,
-      "shortlist": 20
+      "shortlist": 20,
+      "min_score": 7
     },
     "8": {
       "growth_pct": 10,
@@ -133,13 +135,13 @@
   "openers": {
     "1": "Saw your {left_title} moved on. Backfilling the role?",
     "2": "Congrats on the new role at {company}. Building out the team? {offer}",
-    "3": "You've grown the team {growth_pct}% in {growth_months} months without posting a single role. Growing through referrals?",
-    "4": "Your {role} post has been up for over two months. {offer}",
-    "5": "{open_roles} open roles and nobody in talent acquisition. Want me to take the first one off your plate?",
+    "3": "You've grown the team {growth_pct}% in {growth_months} months and I can't find a single open role. Growing through referrals?",
+    "4": "Your {role} post has been up for {days_live} days. {offer}",
+    "5": "{open_roles} open roles and I couldn't see anyone in talent acquisition. Want me to take the {role} off your plate?",
     "6": "Reading your {role} post, {skill} looks like the core of the job. {offer}",
-    "8": "Your team is growing and I'm working with a {role} who'd fit it. Worth a 15-minute call before you post the role?"
+    "8": "Your team is growing and I'm working with a {role} ({candidate}) who'd fit it. Worth a 15-minute call before you post the role?"
   },
-  "offer_with_candidates": "I have {n} {talent_role} profiles who know your market.",
+  "offer_with_candidates": "I have {n} {talent_role} profile{s} who know your market.",
   "offer_without": "We can have a shortlist to you within a week.",
   "proof_points": [],
   "candidates_file": "runs/example-us-p7/candidates.csv",

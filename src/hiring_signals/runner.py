@@ -230,6 +230,7 @@ def _finish(row: dict, cfg: dict) -> dict:
     fit = candidates(cfg, row.get("role") or cfg.get("talent_role"), row.get("skill"))  # a blank role must not match every agreed row
     row["candidates_ready"] = len(fit)
     row["candidates"] = " | ".join(anonymised(r) for r in fit[:3])
+    row["candidate"] = anonymised(fit[0]) if fit else ""  # the top agreed fit, for an opener that names one person (play 8)
     row["opener"] = spine.opener(row, cfg)
     row["flags"] = ";".join(row["flags"])
     return row

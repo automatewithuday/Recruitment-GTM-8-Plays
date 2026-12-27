@@ -70,7 +70,7 @@ def test_end_to_end(tmp_path, monkeypatch):
     assert len(rows) == 2
     acme = next(r for r in rows if r["domain"] == "acme.com")
     assert acme["email"] == "ada@acme.com" and acme["email_verified"] == "valid"
-    assert acme["opener"] == "Your Software Engineer post has been up for over two months. We can have a shortlist to you within a week."
+    assert acme["opener"] == "Your Software Engineer post has been up for 130 days. We can have a shortlist to you within a week."
     zombie = next(r for r in rows if r["domain"] == "zombie.com")
     assert zombie["flags"] == "no_contact"
     assert budget.spent < 0.2

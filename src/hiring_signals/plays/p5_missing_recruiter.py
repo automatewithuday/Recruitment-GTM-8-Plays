@@ -58,15 +58,17 @@ def has_recruiter(domain: str, cfg: dict, call, budget, company: str | None = No
     return spine.person(domain, cfg["recruiter_titles"], call, budget, company=company, exclude_titles=False) is not None
 
 
-def live_roles(linkedin_url: str, cfg: dict, call, budget) -> tuple[int, str | None]:
-    """Distinct titles among the company's matched jobs that LinkedIn still lists, and the first live job's URL.
+def live_roles(linkedin_url: str, cfg: dict, call, budget) -> tuple[int, str | None, str]:
+    """Distinct titles among the company's matched jobs that LinkedIn still lists, the first live job's URL and its title
+    (the opener names it: "take the {role} off your plate").
     One title posted in several countries counts once (Thunderbird: 16 postings, 8 titles, 2026-12-27)."""
     budget.add(LIVE_ROWS * JOB_USD)
     data, usd = call(JOBS, body={"company_linkedin_url": linkedin_url, "job": job_filter(cfg), "max_results": LIVE_ROWS})
     budget.spent -= LIVE_ROWS * JOB_USD - usd
-    seen, live, evidence, pat = set(), 0, None, config.exclude_text(cfg)
+    seen, live, evidence, first, pat = set(), 0, None, "", config.exclude_text(cfg)
     for j in data.get("results") or []:
-        title, url = (j.get("title") or "").strip().lower(), (j.get("url") or "").split("?")[0]
+        raw = (j.get("title") or "").strip()
+        title, url = raw.lower(), (j.get("url") or "").split("?")[0]
         m = re.search(r"(\d{6,})/?$", url)
         if not title or title in seen or not m or (pat and pat.search(title)):  # a cleared role is not one the agency fills
             continue
@@ -82,13 +84,14 @@ def live_roles(linkedin_url: str, cfg: dict, call, budget) -> tuple[int, str | N
         if (detail.get("element") or {}).get("jobState") == "LISTED":
             live += 1
             evidence = evidence or url
-    return live, evidence
+            first = first or raw
+    return live, evidence, first
 
 
-def _target(domain: str, company: str, n: int, size: str, industry: str, cfg: dict, evidence=None) -> dict:
+def _target(domain: str, company: str, n: int, size: str, industry: str, cfg: dict, evidence=None, role: str = "") -> dict:
     return {"company": company, "domain": domain, "size": size, "industries": industry,
             "signal": f"{n} open roles, nobody in talent acquisition", "signal_date": "", "evidence_url": evidence,
-            "role": "", "open_roles": n, "contact_titles": cfg["executive_titles"]}
+            "role": role, "open_roles": n, "contact_titles": cfg["executive_titles"]}
 
 
 def find(cfg: dict, call, budget, today: date) -> list[dict]:
@@ -110,7 +113,7 @@ def find(cfg: dict, call, budget, today: date) -> list[dict]:
         try:
             if has_recruiter(d, cfg, call, budget, c.get("name")):
                 continue
-            live, evidence = live_roles(c["linkedin_url"], cfg, call, budget)
+            live, evidence, first = live_roles(c["linkedin_url"], cfg, call, budget)
         except TregError as e:  # a 429 or 5xx from HarvestAPI or the people finder: unknown, not "no recruiter"
             log.event("discovery_error", domain=d, error=str(e)[:300])
             print(f"{d}: {str(e)[:160]}", file=sys.stderr)
@@ -121,7 +124,7 @@ def find(cfg: dict, call, budget, today: date) -> list[dict]:
             break  # keep the targets screened so far
         if live < cfg["min_open_roles"]:
             continue
-        out.append(_target(d, c.get("name"), live, str(emp or c.get("size") or ""), c.get("industry") or "", cfg, evidence))
+        out.append(_target(d, c.get("name"), live, str(emp or c.get("size") or ""), c.get("industry") or "", cfg, evidence, role=first))
     return out
 
 
@@ -133,4 +136,4 @@ def check(domain: str, cfg: dict, call, budget, today: date) -> dict | None:
     titles = {(j.get("title") or "").strip().lower() for j in jobs}  # distinct titles, the same count discovery uses
     if len(titles) < cfg["min_open_roles"] or has_recruiter(domain, cfg, call, budget, jobs[0].get("company")):
         return None
-    return _target(domain, jobs[0].get("company") or domain, len(titles), "", "", cfg, jobs[0].get("url"))
+    return _target(domain, jobs[0].get("company") or domain, len(titles), "", "", cfg, jobs[0].get("url"), role=jobs[0].get("title") or "")

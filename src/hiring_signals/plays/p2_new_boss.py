@@ -157,13 +157,18 @@ def _arrivals(cfg: dict, call, budget, today: date) -> list[dict]:
     return out
 
 
+def _newest_first(targets: list[dict]) -> list[dict]:
+    """The freshest start gets the congratulations; 4 of 5 live rows on 2026-12-23 were 8 to 12 weeks in."""
+    return sorted(targets, key=lambda t: t.get("signal_date") or "", reverse=True)
+
+
 def find(cfg: dict, call, budget, today: date) -> list[dict]:
     out: dict[str, dict] = {}
     for t in _arrivals(cfg, call, budget, today) + _search(body(cfg), call, budget, cfg, today):
         out.setdefault(t["domain"], t)
     if len(watch.snapshots()) < 2:
         print("play 2: watch arrivals need two leader snapshots (week mon takes one); AI Ark only this run", file=sys.stderr)
-    return list(out.values())
+    return _newest_first(list(out.values()))
 
 
 def check(domain: str, cfg: dict, call, budget, today: date) -> dict | None:

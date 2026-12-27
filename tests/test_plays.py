@@ -147,7 +147,7 @@ def test_play5_missing_recruiter(tmp_path, monkeypatch):
     assert co["is_agency"] is False and co["employee_count"] == {"min": 10, "max": 100} and co["industry"]["include"][0] == "Software Development"
     rows = runner.run(p5, cfg(5), Budget(2), fake, TODAY)
     assert [r["domain"] for r in rows] == ["tiny.com"]  # Board posts 400 jobs on 30 people, Closed's roles are all CLOSED, Staffed has a recruiter, Parent has no domain
-    assert rows[0]["opener"].startswith("5 open roles") and rows[0]["evidence_url"].endswith("engineer-0-at-tiny-800000000")  # 6 titles, one removed
+    assert rows[0]["opener"].startswith("5 open roles") and rows[0]["evidence_url"].endswith("engineer-0-at-tiny-800000000") and rows[0]["role"] == "Engineer 0"  # 6 titles, one removed
     assert rows[0]["contact_title"] == "CEO"  # executive titles only, no fallback down the engineering ladder
 
 
@@ -163,7 +163,7 @@ def test_play6_skill(tmp_path, monkeypatch):
     rows = runner.run(p6, cfg(6), Budget(2), fake, TODAY)
     assert rows[0]["domain"] == "descr.com" and "Go services on Kubernetes looks like the core" in rows[0]["opener"]
     assert rows[0]["candidates_ready"] == 1 and rows[0]["candidates"] == "6y · Senior Backend Engineer · Go and Kubernetes at scale"  # Cy not agreed, Bob no Go
-    assert "I have 1 " in rows[0]["opener"]
+    assert rows[0]["opener"].endswith("I know 1 engineer with that background.")  # play 6's own offer line (9k)
 
 
 def test_import_shortlist_then_candidates_ready(tmp_path, monkeypatch):
@@ -196,7 +196,7 @@ def test_play7_candidates_csv(tmp_path, monkeypatch):
     Path("runs/example-us-p7").mkdir(parents=True)
     Path("runs/example-us-p7/candidates.csv").write_text("name,title,company,location,linkedin_url,role,years_in_role,score,reason,agreed\n"
                                                          "Imp Orted,GRC Architect,REDE,Pune,https://linkedin.com/in/imp,ServiceNow GRC Architect,12,Good Fit,fits,\n")
-    rows = runner.run(p7, cfg(7), Budget(2), spy, TODAY)  # below the $4 worst case: reservation must shrink, not refuse
+    rows = runner.run(p7, {**cfg(7), "min_score": 0}, Budget(2), spy, TODAY)  # no floor here: Bob (score 2) must still land for the years assertion
     assert rows[0]["name"] == "Alice A" and rows[0]["score"] == 9
     assert rows[0]["years_in_role"] == "2.2"  # title_since 2024-10-01 at 2026-12-10 beats Sonnet's "5"
     assert rows[1]["years_in_role"] == "5"  # no title_since: Sonnet's estimate stands
@@ -367,11 +367,11 @@ def test_play7_same_day_rerun_appends_nothing(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     call = lambda tool, params=None, body=None, headers=None: ({"output": {"people": _people(30)}}, 0.03)
     monkeypatch.setattr(p7.llm, "score", lambda people, c: [{"score": 9 - int(p["name"][1:]) % 7, "reason": "r", "years_in_role": "2"} for p in people])
-    runner.run(p7, cfg(7), Budget(1), call, TODAY)
+    runner.run(p7, {**cfg(7), "min_score": 0}, Budget(1), call, TODAY)
     path = Path("runs/example-us-p7/candidates.csv")
     first = path.read_bytes()
     assert len(first.splitlines()) == 21  # header + shortlist 20
-    runner.run(p7, cfg(7), Budget(1), call, TODAY)
+    runner.run(p7, {**cfg(7), "min_score": 0}, Budget(1), call, TODAY)
     assert path.read_bytes() == first
 
 
@@ -683,8 +683,8 @@ def test_play5_cleared_titles_do_not_count_as_live():
             return {"results": [{"title": "Cleared Software Engineer (TS/SCI)", "url": "https://www.linkedin.com/jobs/view/a-900000001"},
                                 {"title": "Backend Engineer", "url": "https://www.linkedin.com/jobs/view/b-900000002"}]}, 0.002
         return {"element": {"jobState": "LISTED"}}, 0.001
-    live, _ = p5.live_roles("https://www.linkedin.com/company/x", cfg_x, call, Budget(1))
-    assert live == 1
+    live, _, first = p5.live_roles("https://www.linkedin.com/company/x", cfg_x, call, Budget(1))
+    assert live == 1 and first == "Backend Engineer"
 
 
 # --- picks 9c 9d 9e 9f: titles and ladders ---
@@ -714,3 +714,43 @@ def test_fallback_executives_skips_the_general_ladder(tmp_path, monkeypatch):
     runner.run(play, cfg(8), Budget(1), call, TODAY)
     assert asked == ["VP Engineering"] + cfg(8)["executive_titles"]  # never Head of Talent or IT Director
     assert p3.FALLBACK is False and p8.FALLBACK == "executives"
+
+
+# --- picks 9g 9h 9i 9j 9k 9l 9m 9o: copy and candidates ---
+
+def test_play5_names_the_first_live_role(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    rows = runner.run(p5, cfg(5), Budget(2), fake, TODAY)
+    assert rows[0]["role"] == "Engineer 0" and "take the Engineer 0 off your plate" in rows[0]["opener"]
+    assert "couldn't see anyone in talent acquisition" in rows[0]["opener"]
+
+
+def test_play8_opener_names_the_candidate(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    bench()
+    rows = runner.run(p8, cfg(8), Budget(2), fake, TODAY)
+    assert rows[0]["candidate"].startswith("4y · Senior Backend Engineer") and f"({rows[0]['candidate']})" in rows[0]["opener"]
+
+
+def test_openers_claim_what_the_checks_prove():
+    from hiring_signals import spine
+    assert "has been up for 89 days" in spine.opener({"role": "Backend Engineer", "days_live": 89, "candidates_ready": 0}, cfg(4))
+    assert "can't find a single open role" in spine.opener({"growth_pct": "20", "growth_months": 6, "candidates_ready": 0}, cfg(3))
+    six = spine.opener({"role": "Backend Engineer", "skill": "Django in production", "candidates_ready": 1}, cfg(6))
+    assert six.endswith("I know 1 engineer with that background.")
+    assert "I know 2 engineers" in spine.opener({"role": "x", "skill": "y", "candidates_ready": 2}, cfg(6))
+    assert "I have 1 backend engineer profile who" in spine.opener({"role": "x", "candidates_ready": 1}, cfg(4))
+
+
+def test_play7_min_score_floor(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    call = lambda tool, params=None, body=None, headers=None: ({"output": {"people": _people(8)}}, 0.01)
+    monkeypatch.setattr(p7.llm, "score", lambda people, c: [{"score": 9 - int(p["name"][1:]), "reason": "r", "years_in_role": "2"} for p in people])  # 9,8,7,6,5,4,3,2
+    rows = runner.run(p7, {**cfg(7), "min_score": 7}, Budget(1), call, TODAY)
+    assert [r["score"] for r in rows] == [9, 8, 7]
+
+
+def test_play2_newest_start_first():
+    older = {"domain": "a.com", "signal_date": "2026-10"}
+    newer = {"domain": "b.com", "signal_date": "2026-12"}
+    assert [t["domain"] for t in p2._newest_first([older, newer, {"domain": "c.com", "signal_date": ""}])] == ["b.com", "a.com", "c.com"]

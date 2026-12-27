@@ -100,7 +100,8 @@ def run(cfg: dict, budget, call, today: date) -> list[dict]:
         else:
             run_dir.write(f"scored-{tag}", scored)
     # the shortlist is the top N of this pull; people already on the bench are left out of it, never replaced by the next N
-    top = [r for r in scored[: cfg["shortlist"]] if companies.linkedin_key(r["linkedin_url"]) not in known and r.get("score")]
+    floor = cfg.get("min_score") or 0  # plays.7.min_score: below it a profile never joins the bench, so a monthly refresh adds people or nobody
+    top = [r for r in scored[: cfg["shortlist"]] if companies.linkedin_key(r["linkedin_url"]) not in known and (r.get("score") or 0) >= max(floor, 1)]
     with bench_path.open("w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=COLUMNS, extrasaction="ignore")
         w.writeheader()
