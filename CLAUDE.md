@@ -58,7 +58,9 @@ already in any `runs/*/plays.csv` or in `runs/suppression.csv` are never pitched
   abstract band into a provider's spelling. New provider: add its block to the yaml and the
   example, verify with `treg catalog get <id>`, date the comment.
 - Never claim candidates. `candidates_ready` is the count of rows in candidates.csv with
-  `agreed` set to yes for that role. Zero changes the offer line to "a shortlist within a week".
+  `agreed` set to yes that fit the pitch: by the named skill's words against title and reason when
+  the play found one (play 6), else by role (`runner.candidates`). The `candidates` column shows the
+  top 3 anonymised (years, title, why). Zero changes the offer line to "a shortlist within a week".
 - Never send. Hand the CSV to the agency to load into their sending tool after reading it.
 - ICP filters live in `config/icp.yaml`; thresholds, titles and openers in campaign.json.
   Propose a change there; do not hard-code one. The yaml holds only what code reads: filters,

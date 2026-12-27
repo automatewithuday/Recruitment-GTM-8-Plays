@@ -17,7 +17,7 @@ PHONE_CAP = 0.06    # USD ceiling per phone find; only rows with a valid email, 
 
 COLUMNS = ["play", "company", "domain", "size", "industries", "signal", "signal_date", "role", "evidence_url",
            "contact_name", "contact_title", "linkedin_url", "email", "email_verified", "phone",
-           "opener", "candidates_ready", "flags"]
+           "opener", "candidates_ready", "candidates", "flags"]
 
 
 def _first(p: dict, *keys):

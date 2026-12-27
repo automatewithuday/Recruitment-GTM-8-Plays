@@ -152,8 +152,16 @@ def test_play5_missing_recruiter(tmp_path, monkeypatch):
 def test_play6_skill(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(p6.llm, "skills", lambda descs: ["Go services on Kubernetes" for _ in descs])
+    Path("runs/example-us-p7").mkdir(parents=True)
+    Path("runs/example-us-p7/candidates.csv").write_text(
+        "name,title,company,location,linkedin_url,role,years_in_role,score,reason,agreed\n"
+        "Ann,Senior Backend Engineer,X,Austin,https://linkedin.com/in/ann,backend engineer,6,8,Go and Kubernetes at scale,yes\n"
+        "Bob,Backend Engineer,Y,Austin,https://linkedin.com/in/bob,backend engineer,3,6,Python and Django,yes\n"
+        "Cy,Staff Engineer,Z,Austin,https://linkedin.com/in/cy,backend engineer,9,9,Go services on Kubernetes and Terraform,\n")
     rows = runner.run(p6, cfg(6), Budget(2), fake, TODAY)
     assert rows[0]["domain"] == "descr.com" and "Go services on Kubernetes looks like the core" in rows[0]["opener"]
+    assert rows[0]["candidates_ready"] == 1 and rows[0]["candidates"] == "6y · Senior Backend Engineer · Go and Kubernetes at scale"  # Cy not agreed, Bob no Go
+    assert "I have 1 " in rows[0]["opener"]
 
 
 def test_import_shortlist_then_candidates_ready(tmp_path, monkeypatch):
@@ -168,6 +176,8 @@ def test_import_shortlist_then_candidates_ready(tmp_path, monkeypatch):
     text = Path("runs/c/candidates.csv").read_text().replace("12.6,Good Fit,fits,\n", "12.6,Good Fit,fits,yes\n")
     Path("runs/c/candidates.csv").write_text(text)
     assert runner.candidates_ready(c, "ServiceNow GRC Architect") == 1
+    assert runner.candidates_ready(c, "Staff Software Engineer") == 0  # role mismatch; play 6 matches by skill instead
+    assert runner.candidates_ready(c, "Staff Software Engineer", skill="ServiceNow GRC") == 1
 
 
 def test_play7_candidates_csv(tmp_path, monkeypatch):

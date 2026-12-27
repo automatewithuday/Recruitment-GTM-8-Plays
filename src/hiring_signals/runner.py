@@ -6,6 +6,7 @@ find() for discovery and check() for one supplied domain; a play with run() (the
 talent map) owns its whole loop.
 """
 import csv
+import re
 import sys
 from datetime import date
 from pathlib import Path
@@ -64,15 +65,40 @@ def import_shortlist(src: str, role: str, dest: str) -> int:
     return added
 
 
-def candidates_ready(cfg: dict, role: str | None) -> int:
-    """Agreed rows in candidates.csv whose role matches. Zero means the offer line changes."""
+SKIP_WORDS = {"in", "on", "at", "of", "to", "and", "or", "for", "the", "with", "strong", "production", "solutions", "experience",
+              "engineering", "development", "systems", "services", "design", "senior", "staff", "lead"}
+
+
+def _words(text: str | None) -> set[str]:
+    return {w for w in re.findall(r"[a-z0-9+#.]+", (text or "").lower()) if len(w) > 1 and w not in SKIP_WORDS}  # "Go", "GRC", "AWS" count
+
+
+def candidates(cfg: dict, role: str | None, skill: str | None = None) -> list[dict]:
+    """Agreed rows in candidates.csv that fit the pitch, best score first. When the play named a skill (play 6)
+    the match is that skill's words against the candidate's title and reason; otherwise the role."""
     p = Path(cfg.get("candidates_file") or "")
     if not p.exists():
-        return 0
+        return []
     with p.open() as f:
         rows = [r for r in csv.DictReader(f) if (r.get("agreed") or "").strip().lower() in ("y", "yes", "true", "1")]
-    want = (role or "").lower()
-    return sum(1 for r in rows if (r.get("role") or "").lower() in want or want in (r.get("role") or "").lower() or not want)
+    if skill:
+        want = _words(skill)  # ponytail: word overlap; a Sonnet pick if it over-matches on common words
+        rows = [r for r in rows if want & _words(f"{r.get('title')} {r.get('reason')}")]
+    else:
+        want = (role or "").lower()
+        rows = [r for r in rows if not want or (rr := (r.get("role") or "").lower()) and (rr in want or want in rr)]
+    return sorted(rows, key=lambda r: -float(r.get("score") or 0) if str(r.get("score") or "").replace(".", "").isdigit() else 0)
+
+
+def candidates_ready(cfg: dict, role: str | None, skill: str | None = None) -> int:
+    """Count of fitting agreed rows. Zero means the offer line changes. Never claimed otherwise."""
+    return len(candidates(cfg, role, skill))
+
+
+def anonymised(r: dict) -> str:
+    """years, current title, one line on why: what the agency shows the manager before naming anyone."""
+    y = (r.get("years_in_role") or "").strip()
+    return " · ".join(x for x in [f"{y}y" if y else "", r.get("title") or "", r.get("reason") or ""] if x)
 
 
 def run(play, cfg: dict, budget, call, today: date | None = None, companies: list[str] | None = None) -> list[dict]:
@@ -140,7 +166,9 @@ def run(play, cfg: dict, budget, call, today: date | None = None, companies: lis
 
 
 def _finish(row: dict, cfg: dict) -> dict:
-    row["candidates_ready"] = candidates_ready(cfg, row.get("role"))
+    fit = candidates(cfg, row.get("role"), row.get("skill"))
+    row["candidates_ready"] = len(fit)
+    row["candidates"] = " | ".join(anonymised(r) for r in fit[:3])
     row["opener"] = spine.opener(row, cfg)
     row["flags"] = ";".join(row["flags"])
     return row
