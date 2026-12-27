@@ -21,9 +21,12 @@ def _estimate(play, cfg: dict, domains: int | None = None) -> float:
     """Worst case: discovery (or every own-list domain at the play's OWN_USD) plus the contact ladder the play actually
     runs (none when the play supplies the contact, executives only when FALLBACK is off), two email finds (the
     off-domain retry) and the phone when configured."""
+    fb = getattr(play, "FALLBACK", True)
     if not getattr(play, "LADDER", True):
         titles = 0
-    elif not getattr(play, "FALLBACK", True):
+    elif fb == "executives":
+        titles = len(cfg.get("leader_titles", [])) + len(cfg.get("executive_titles", []))
+    elif not fb:
         titles = len(cfg.get("executive_titles", []))
     else:
         titles = len(cfg["contact_titles"]) + len(cfg.get("executive_titles", []))

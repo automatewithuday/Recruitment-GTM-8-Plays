@@ -20,12 +20,19 @@
         "Head of Engineering",
         "CTO",
         "Director of Engineering",
-        "Head of Talent"
+        "Chief Technical Officer",
+        "Head of Software Engineering",
+        "Director of Software Engineering",
+        "SVP Engineering",
+        "VP of Software Engineering"
       ],
       "leader_titles": [
         "VP Engineering",
         "Head of Engineering",
-        "CTO"
+        "CTO",
+        "VP of Software Engineering",
+        "SVP Engineering",
+        "Chief Technical Officer"
       ],
       "executive_titles": [
         "CEO",
@@ -57,7 +64,9 @@
         "Head of Sales",
         "CRO",
         "Director of Sales",
-        "Head of Talent"
+        "SVP Sales",
+        "Chief Sales Officer",
+        "Chief Revenue Officer"
       ],
       "leader_titles": [
         "VP Sales",

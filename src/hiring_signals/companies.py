@@ -1,4 +1,5 @@
 """Shared company helpers: domain hygiene, one company's jobs, growth lists."""
+import re
 import urllib.error
 import urllib.request
 from functools import lru_cache
@@ -43,8 +44,12 @@ def is_ats(d: str) -> bool:
     return d in ATS_DOMAINS or any(d.endswith("." + a) for a in ATS_DOMAINS)
 
 
-_SYN = [("vice president", "vp"), ("chief technology officer", "cto"), ("chief revenue officer", "cro"),
-        ("chief executive officer", "ceo"), ("chief operating officer", "coo"), ("&", "and"), (",", " "), ("-", " ")]
+_SYN = [("senior vice president", "svp"), ("executive vice president", "evp"), ("vice president", "vp"),
+        ("chief technology officer", "cto"), ("chief technical officer", "cto"), ("chief revenue officer", "cro"),
+        ("chief executive officer", "ceo"), ("chief operating officer", "coo"), ("chief financial officer", "cfo"),
+        ("chief marketing officer", "cmo"), ("chief product officer", "cpo"), ("chief information officer", "cio"),
+        ("chief information security officer", "ciso"), ("chief people officer", "cpeo"), ("chief human resources officer", "chro"),
+        ("&", "and"), (",", " "), ("-", " "), ("(", " "), (")", " ")]  # spelled-out titles normalise to the abbreviation an agency writes (2026-12-27)
 
 
 def norm_title(title: str | None) -> str:
@@ -54,8 +59,15 @@ def norm_title(title: str | None) -> str:
     return " ".join(w for w in t.split() if w != "of")
 
 
+def is_c_level(title: str | None) -> bool:
+    """CTO, Chief Technology Officer, CRO...: when one leaves, the CEO is the person to pitch, not a report."""
+    n = norm_title(title)
+    return any(re.fullmatch(r"c[a-z]{1,3}o", w) for w in n.split()) or "chief" in n
+
+
 EXCLUDE_WORDS = ("fractional", "interim", "former", "advisor", "adviser", "retired", "ex ", "field cto", "assistant",
-                 "chief of staff")  # "Chief of Staff to the CTO" matched CTO on 2026-12-23
+                 "chief of staff",  # "Chief of Staff to the CTO" matched CTO on 2026-12-23
+                 "part-time", "part time", "deputy", "office of the", "acting", "board member")  # reviewers 2026-12-27: none of these owns the hire
 
 
 def title_excluded(title: str | None) -> bool:

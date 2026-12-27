@@ -96,7 +96,7 @@ def test_play1_diffs_confirms_and_pitches(tmp_path, monkeypatch):
     # a2 confirmed still at Acme (dropped); b2 confirmed gone to NewCo (pitched). Beta Labs has 120 people: leaders first.
     assert [r["domain"] for r in rows] == ["betalabs.com"]
     assert "CTO (Bea Gone) left between 2026-12-16 and 2026-12-23, now at NewCo" == rows[0]["signal"]  # the list's spelling, not Apollo's
-    assert rows[0]["contact_title"] == CFG["leader_titles"][0] and rows[0]["email"] == "casey@betalabs.com" and rows[0]["size"] == "120"
+    assert rows[0]["contact_title"] == CFG["executive_titles"][0] and rows[0]["email"] == "casey@betalabs.com" and rows[0]["size"] == "120"  # a CTO left: the CEO is pitched first (9f)
     assert "moved on" in rows[0]["opener"] and abs(budget.spent - (2 * 0.026 + 0.004)) < 1e-9
 
 
@@ -143,7 +143,7 @@ def test_play1_find_survives_one_treg_error(monkeypatch):
             raise TregError("apollo.people.enrich: 500")
         return {"left_name": "A Gone", "linkedin_url": None, "now_company": "NewCo", "now_title": ""}
     monkeypatch.setattr(p1.watch, "confirm", confirm)
-    monkeypatch.setattr(p1, "_ladder", lambda domain, cfg, call, budget, known=None: (cfg["leader_titles"], "100"))
+    monkeypatch.setattr(p1, "_ladder", lambda domain, cfg, call, budget, known=None, left_title=None: (cfg["leader_titles"], "100"))
     out = p1.find({**CFG, "skip": set()}, fake, Budget(1), TODAY)
     assert [t["domain"] for t in out] == ["acme.com"]
 
@@ -205,7 +205,7 @@ def test_play1_caps_confirms(monkeypatch):
     monkeypatch.setattr(p1.watch, "snapshots", lambda: [Path("leaders-2026-12-16.csv"), Path("leaders-2026-12-23.csv")])
     monkeypatch.setattr(p1.watch, "read_csv", lambda p: [])
     monkeypatch.setattr(p1.watch, "departures", lambda prev, cur, watched=None: cands)
-    monkeypatch.setattr(p1, "_ladder", lambda domain, cfg, call, budget, known=None: (cfg["leader_titles"], "100"))
+    monkeypatch.setattr(p1, "_ladder", lambda domain, cfg, call, budget, known=None, left_title=None: (cfg["leader_titles"], "100"))
     n = {"confirms": 0}
 
     def confirm(c, call, budget):
@@ -245,3 +245,10 @@ def test_link_hosts_are_not_companies():
     assert all(companies.is_ats(d) for d in ("calendly.com", "linktr.ee", "bit.ly", "form.jotform.com"))
     assert companies.matched_title("CTO | Head of Product / R&D", CFG["leader_titles"]) == "CTO"
     assert companies.matched_title("Vice President of Engineering", CFG["leader_titles"]) == "VP Engineering"
+
+
+def test_play1_ladder_starts_with_executives_when_a_c_level_left():
+    titles, _ = p1._ladder("acme.com", CFG, fake, Budget(1), known="500", left_title="CTO")
+    assert titles[: len(CFG["executive_titles"])] == CFG["executive_titles"]
+    titles, _ = p1._ladder("acme.com", CFG, fake, Budget(1), known="500", left_title="VP Engineering")
+    assert titles[0] == CFG["leader_titles"][0]

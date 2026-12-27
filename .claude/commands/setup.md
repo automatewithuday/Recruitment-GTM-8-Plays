@@ -43,7 +43,13 @@ from `config/icp.example.yaml` and `campaign.example.json`.
    down** [clearance, TS/SCI, top secret, polygraph]: `filters.description.code.exclude_regex`, applied to titles and
    descriptions in plays 4, 5 and 6. Verify an unfamiliar value with `treg catalog get <id>` before writing it, and
    note the date in the `filters:` comment.
-6. **Who buys**: the titles that own the hire, best first [the function block's `contact_titles`].
+6. **Who buys**: the titles that own the hire, best first [the function block's `contact_titles`]. For every title the
+   agency names, generate and write the variants a profile may carry ("VP Engineering", "VP of Software
+   Engineering", "SVP Engineering", "Vice President, Engineering", "CTO", "Chief Technical Officer"): the code
+   normalises abbreviations (VP, SVP, EVP, C-level) but not a different noun. Never list in-house recruiting
+   titles (Head of Talent, Talent Acquisition) as buyers: they are the competitor. Then ask: **same ladder for every
+   play?** A play that needs its own (play 5 pitches the founder, play 3 the CEO) gets `contact_titles` under
+   `plays.N` in campaign.json; that key overrides the function's list for that play only, so each play runs alone.
 7. **Roles you fill** (`job_titles`) and the talent-map role (`talent_role`), its location and
    three keywords.
 8. **One or two proof points**. Empty is fine.

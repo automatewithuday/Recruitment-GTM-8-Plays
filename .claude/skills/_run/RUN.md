@@ -23,5 +23,8 @@ campaign.json, the ICP and the count of logged errors in the last 7 days.
 5. After the run, `uv run hiring-signals tools --errors --since <today>` (free). Show any line it prints: a
    provider error, a row that failed, a budget stop. `uv run hiring-signals tools --since <today>` shows what
    the run spent per tool; TOOLS.md says what each tool is for and its limits.
-6. Never send anything. Never claim candidates that are not agreed rows in candidates.csv. Never edit
+6. Each play's ladder is the function's `contact_titles` (or the play's own `plays.N.contact_titles` in
+   campaign.json, which overrides it for that play only); plays 3 and 5 pitch executives or nobody, play 8 falls
+   back to the executives only. A title the agency wants added goes in campaign.json, never in code.
+7. Never send anything. Never claim candidates that are not agreed rows in candidates.csv. Never edit
    `config/` once the ICP is approved: propose, with the rows the change would move.

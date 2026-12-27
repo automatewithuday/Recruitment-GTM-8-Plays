@@ -31,9 +31,12 @@ def describe(cfg: dict) -> str:
     return f"diff of the two newest runs/watch/leaders-*.csv ({names}), each departure confirmed by {watch.APOLLO_ENRICH} (${watch.CONFIRM_USD})"
 
 
-def _ladder(domain: str, cfg: dict, call, budget, known=None) -> tuple[list[str], str]:
-    """Leaders first, or executives first when the company is under ceo_under_employees. Returns (titles, size)."""
+def _ladder(domain: str, cfg: dict, call, budget, known=None, left_title: str | None = None) -> tuple[list[str], str]:
+    """Leaders first; executives first when a C-level left (the CTO's seat is empty: pitch the CEO, not a report) or
+    when the company is under ceo_under_employees. Returns (titles, size)."""
     titles = cfg["leader_titles"] + cfg["executive_titles"]
+    if left_title and companies.is_c_level(left_title):
+        return cfg["executive_titles"] + cfg["leader_titles"], str(known or "")
     limit = cfg.get("ceo_under_employees")
     if not limit:
         return titles, str(known or "")
@@ -66,7 +69,7 @@ def find(cfg: dict, call, budget, today: date) -> list[dict]:
             if not got:
                 continue
             co = cos.get(c["domain"], {})
-            titles, size = _ladder(c["domain"], cfg, call, budget, known=co.get("headcount"))
+            titles, size = _ladder(c["domain"], cfg, call, budget, known=co.get("headcount"), left_title=c["title"])
         except TregError as e:
             log.event("discovery_error", domain=c["domain"], error=str(e)[:300])
             print(f"{c['domain']}: {str(e)[:160]}", file=sys.stderr)
@@ -98,7 +101,7 @@ def check(domain: str, cfg: dict, call, budget, today: date) -> dict | None:
         title = a.get("job_title") or ""
         if not companies.title_matches(title, cfg["leader_titles"]):
             continue
-        titles, size = _ladder(domain, cfg, call, budget)
+        titles, size = _ladder(domain, cfg, call, budget, left_title=title)
         return {"company": domain, "domain": domain, "size": size, "industries": "",
                 "signal": a.get("headline") or f"{title} left", "signal_date": (a.get("effective_date") or a.get("found_at") or "")[:10],
                 "evidence_url": None, "role": title, "left_title": title, "contact_titles": titles,

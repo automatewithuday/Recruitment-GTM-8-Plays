@@ -685,3 +685,32 @@ def test_play5_cleared_titles_do_not_count_as_live():
         return {"element": {"jobState": "LISTED"}}, 0.001
     live, _ = p5.live_roles("https://www.linkedin.com/company/x", cfg_x, call, Budget(1))
     assert live == 1
+
+
+# --- picks 9c 9d 9e 9f: titles and ladders ---
+
+def test_title_variants_and_modifiers():
+    assert companies.title_matches("Senior Vice President of Engineering", ["SVP Engineering"])
+    assert companies.title_matches("Chief Technical Officer", ["CTO"])
+    assert companies.title_matches("Chief Executive Officer", ["CEO"])
+    assert companies.title_matches("Executive Vice President, Sales", ["EVP Sales"])
+    for t in ("CTO (Part-time)", "Deputy CTO", "Office of the CTO", "Acting CTO", "Board Member & CTO"):
+        assert companies.title_excluded(t), t
+    assert not companies.title_excluded("CTO")
+
+
+def test_fallback_executives_skips_the_general_ladder(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    asked = []
+
+    def call(tool, params=None, body=None, headers=None):
+        if tool.split(":")[0] == "treg.people.search":
+            asked.append(body["title"])
+            return {"output": {"people": []}}, 0.0
+        return fake(tool, params, body, headers)
+    from types import SimpleNamespace
+    t = {"company": "C", "domain": "c.com", "size": "", "industries": "", "signal": "s", "signal_date": "", "evidence_url": None, "role": "", "contact_titles": ["VP Engineering"]}
+    play = SimpleNamespace(NAME="t", FALLBACK="executives", find=lambda cfg, call, budget, today: [t], check=None)
+    runner.run(play, cfg(8), Budget(1), call, TODAY)
+    assert asked == ["VP Engineering"] + cfg(8)["executive_titles"]  # never Head of Talent or IT Director
+    assert p3.FALLBACK is False and p8.FALLBACK == "executives"

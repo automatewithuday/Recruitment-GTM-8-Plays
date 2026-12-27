@@ -188,8 +188,10 @@ def run(play, cfg: dict, budget, call, today: date | None = None, companies: lis
         try:
             if not row.get("contact_name"):
                 ladder = list(t.get("contact_titles") or cfg["contact_titles"])
-                if getattr(play, "FALLBACK", True):  # play 5 pitches the founder or nobody: its opener says nobody is in talent acquisition
-                    ladder += [x for x in cfg["contact_titles"] + cfg.get("executive_titles", []) if x not in ladder]  # fall back down the general ladder
+                fb = getattr(play, "FALLBACK", True)  # True: the general ladder; "executives": CEO/Founder only (play 8); False: nobody (plays 3 and 5)
+                if fb:
+                    extra = cfg.get("executive_titles", []) if fb == "executives" else cfg["contact_titles"] + cfg.get("executive_titles", [])
+                    ladder += [x for x in extra if x not in ladder]
                 who = spine.person(t["domain"], ladder, call, budget, company=t.get("company"), exclude_name=t.get("left_name"))
                 if who:
                     row.update(who)
