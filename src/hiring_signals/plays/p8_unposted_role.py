@@ -2,9 +2,12 @@
 best candidate fits. Growth list as play 3, then a jobs search for that one title;
 pitch the leader that role would report to, with one agreed candidate in hand.
 """
+import sys
 from datetime import date
 
-from .. import companies, config, runner
+from .. import companies, config, log, runner
+from ..budget import BudgetExceeded
+from ..treg import TregError
 
 NAME = "unposted role"
 HELP = "growing companies with no posting for your candidate's role; pitch the team lead"
@@ -41,8 +44,15 @@ def find(cfg: dict, call, budget, today: date) -> list[dict]:
             break
         if c["domain"] in cfg.get("skip", ()):
             continue
-        if companies.has_posting_for(c["domain"], cfg["talent_role"], cfg, call, budget):
+        try:
+            if companies.has_posting_for(c["domain"], cfg["talent_role"], cfg, call, budget):
+                continue
+        except TregError as e:  # unknown is not "no posting"
+            log.event("discovery_error", domain=c["domain"], error=str(e)[:300])
+            print(f"{c['domain']}: {str(e)[:160]}", file=sys.stderr)
             continue
+        except BudgetExceeded:
+            break
         out.append(_target(c, c.get("growth") or cfg["growth_pct"], cfg))
     return out
 

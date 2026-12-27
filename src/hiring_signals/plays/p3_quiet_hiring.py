@@ -5,9 +5,12 @@ company (hirebase only, no PredictLeads) and keep the ones with nothing; confirm
 each keeper with PredictLeads active openings ($0.04), since a company no index
 tracks also comes back empty. Own list: CompanyEnrich workforce history for growth.
 """
+import sys
 from datetime import date
 
-from .. import companies, config
+from .. import companies, config, log
+from ..budget import BudgetExceeded
+from ..treg import TregError
 
 NAME = "quiet hiring"
 HELP = "companies that grew headcount with no job posts; pitch the CEO or COO"
@@ -58,8 +61,15 @@ def find(cfg: dict, call, budget, today: date) -> list[dict]:
             break
         if c["domain"] in cfg.get("skip", ()):
             continue
-        if not _no_jobs_cheap(c["domain"], call, budget) or not _no_jobs_confirmed(c["domain"], call, budget):
+        try:
+            if not _no_jobs_cheap(c["domain"], call, budget) or not _no_jobs_confirmed(c["domain"], call, budget):
+                continue
+        except TregError as e:  # unknown is not "no posts": skip the company, keep the run
+            log.event("discovery_error", domain=c["domain"], error=str(e)[:300])
+            print(f"{c['domain']}: {str(e)[:160]}", file=sys.stderr)
             continue
+        except BudgetExceeded:
+            break  # the runner caches the keepers found so far and stops on the next call
         out.append(_target(c, str(c.get("growth") or cfg["growth_pct"]), cfg))
     return out
 

@@ -11,6 +11,7 @@ staleness and description apply.
 from datetime import date, datetime
 
 from .. import companies, config
+from ..budget import BudgetExceeded
 
 NAME = "stale opening"
 HELP = "career-page posts for your function still live past stale_days"
@@ -107,7 +108,10 @@ def _search(call, budget, body_: dict, rows: int) -> list[dict]:
 def find(cfg: dict, call, budget, today: date, pages: int = PAGES) -> list[dict]:
     jobs: list[dict] = []
     for p in range(1, pages + 1):
-        got = _search(call, budget, body(cfg, p), PAGE)
+        try:
+            got = _search(call, budget, body(cfg, p), PAGE)
+        except BudgetExceeded:
+            break  # page 1 is paid for: pick from it
         jobs += got
         if len(pick(jobs, cfg, today)) >= cfg["max_companies"] or not got:
             break

@@ -1,0 +1,65 @@
+"""The shared loop: failed rows are retried, a provider error never loses the targets already found, the cli survives one."""
+import argparse
+import csv
+import json
+from pathlib import Path
+from types import SimpleNamespace
+
+from hiring_signals import cli, log, runner
+from hiring_signals.budget import Budget
+from hiring_signals.treg import TregError
+from test_plays import ALL, TODAY, cfg, fake
+
+
+def _plays_csv(root: Path, rows: list[tuple[str, str]]) -> None:
+    p = root / "x" / "plays.csv"
+    p.parent.mkdir(parents=True)
+    with p.open("w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=["domain", "flags"])
+        w.writeheader()
+        w.writerows({"domain": d, "flags": fl} for d, fl in rows)
+
+
+def test_pitched_domains_skips_retryable_rows(tmp_path):
+    _plays_csv(tmp_path, [("err.com", "error"), ("cap.com", "budget;no_email"), ("ok.com", ""), ("nomail.com", "no_email")])
+    assert runner.pitched_domains(root=tmp_path) == {"ok.com", "nomail.com"}
+
+
+def _play(targets, check=None):
+    return SimpleNamespace(NAME="t", FALLBACK=True, find=lambda cfg, call, budget, today: targets,
+                           check=check or (lambda d, cfg, call, budget, today: {"company": d, "domain": d, "size": "", "industries": "", "signal": "s", "signal_date": "", "evidence_url": None, "role": ""}))
+
+
+def test_budget_row_is_retried_once(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    c = cfg(4)
+    t = {"company": "Descr", "domain": "descr.com", "size": "", "industries": "", "signal": "s", "signal_date": "", "evidence_url": None, "role": "x"}
+    run_dir = Path(f"runs/{c['slug']}-p4-{TODAY:%Y-%m-%d}")
+    run_dir.mkdir(parents=True)
+    (run_dir / "targets.json").write_text(json.dumps([t]))
+    (run_dir / "rows.json").write_text(json.dumps([{**t, "play": 4, "flags": "budget", "opener": "", "candidates_ready": 0, "candidates": ""}]))
+    rows = runner.run(_play([t]), c, Budget(1), fake, TODAY)
+    assert [r["domain"] for r in rows] == ["descr.com"] and "budget" not in rows[0]["flags"] and rows[0]["email"] == "x@descr.com"
+
+
+def test_own_list_continues_after_treg_error(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+
+    def check(d, cfg, call, budget, today):
+        if d == "bad.com":
+            raise TregError("hirebase.jobs.search: 503 down")
+        return {"company": d, "domain": d, "size": "", "industries": "", "signal": "s", "signal_date": "", "evidence_url": None, "role": ""}
+    rows = runner.run(_play([], check), cfg(4), Budget(1), fake, TODAY, companies=["bad.com", "good.com", "fine.com"])
+    assert [r["domain"] for r in rows] == ["good.com", "fine.com"]
+    errs = log.read(kinds=("discovery_error",))
+    assert len(errs) == 1 and errs[0]["domain"] == "bad.com" and "503" in errs[0]["error"]
+
+
+def test_week_continues_after_treg_error(monkeypatch, capsys):
+    def boom(*a, **k):
+        raise TregError("treg.people.search:flash: 502 bad gateway")
+    monkeypatch.setattr(runner, "run", boom)
+    a = argparse.Namespace(budget=1.0, yes=True, max=None, companies=None)
+    assert cli.run_one(4, a, ALL, call=fake, today=TODAY) == 2
+    assert "stopped: treg.people.search" in capsys.readouterr().err
+    assert log.read(kinds=("run",))[-1]["stopped"] == "error"

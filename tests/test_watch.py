@@ -128,3 +128,21 @@ def test_arrival_detail_reads_start_month():
     assert got == {"name": "Ann New", "linkedin_url": "https://linkedin.com/in/ann", "title": "VP of Engineering", "started": "2026-11"}
     moved = lambda *a, **k: ({"person": {"name": "X", "organization": {"primary_domain": "other.com"}}}, 0.026)
     assert watch.arrival_detail({"apollo_id": "a2", "domain": "acme.com"}, moved, Budget(1)) is None
+
+
+def test_play1_find_survives_one_treg_error(monkeypatch):
+    from hiring_signals.treg import TregError
+    monkeypatch.setattr(p1.watch, "snapshots", lambda: [Path("leaders-2026-12-16.csv"), Path("leaders-2026-12-23.csv")])
+    monkeypatch.setattr(p1.watch, "read_csv", lambda p: [])
+    cands = [{"apollo_id": "a", "title": "CTO", "company": "Acme", "domain": "acme.com", "first_name": "A"},
+             {"apollo_id": "b", "title": "CTO", "company": "Beta", "domain": "beta.com", "first_name": "B"}]
+    monkeypatch.setattr(p1.watch, "departures", lambda prev, cur: cands)
+
+    def confirm(c, call, budget):
+        if c["domain"] == "beta.com":
+            raise TregError("apollo.people.enrich: 500")
+        return {"left_name": "A Gone", "linkedin_url": None, "now_company": "NewCo", "now_title": ""}
+    monkeypatch.setattr(p1.watch, "confirm", confirm)
+    monkeypatch.setattr(p1, "_ladder", lambda domain, cfg, call, budget, known=None: (cfg["leader_titles"], "100"))
+    out = p1.find({**CFG, "skip": set()}, fake, Budget(1), TODAY)
+    assert [t["domain"] for t in out] == ["acme.com"]

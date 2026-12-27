@@ -288,3 +288,55 @@ def test_linkedin_url_normalises_handles_and_drops_web_pages():
     assert spine.linkedin_url("https://www.linkedin.com/in/jane-doe") == "https://www.linkedin.com/in/jane-doe"
     assert spine.linkedin_url("https://wyetechllc.com/about/") is None
     assert spine.linkedin_url(None) is None
+
+
+def _growth(domains):
+    return [{"company": d, "domain": d, "size": "100", "industries": "IT", "linkedin_url": None, "growth": 20} for d in domains]
+
+
+def test_play3_find_keeps_targets_on_budget_stop(monkeypatch):
+    monkeypatch.setattr(p3.companies, "growth_list", lambda cfg, call, budget: _growth(["a.com", "b.com", "c.com"]))
+
+    def call(tool, params=None, body=None, headers=None):
+        return ({"output": {"jobs": []}}, 0.0) if tool == "treg.companies.jobs" else ({"data": []}, 0.04)
+    out = p3.find({**cfg(3), "skip": set()}, call, Budget(0.045 * 2 + 0.01), TODAY)  # the third company's jobs gate crosses the cap
+    assert [t["domain"] for t in out] == ["a.com", "b.com"]
+
+
+def test_play8_find_keeps_targets_on_budget_stop(monkeypatch):
+    bench_rows = [{"agreed": "yes", "role": "backend engineer", "title": "Backend Engineer", "reason": "", "score": "9", "years_in_role": "4"}]
+    monkeypatch.setattr(p8.runner, "candidates", lambda cfg, role, skill=None: bench_rows)
+    monkeypatch.setattr(p8.companies, "growth_list", lambda cfg, call, budget: _growth(["a.com", "b.com", "c.com"]))
+    call = lambda tool, params=None, body=None, headers=None: ({"output": {"jobs": []}}, 0.02)  # TheirStack miss billed
+    out = p8.find({**cfg(8), "skip": set()}, call, Budget(0.06), TODAY)  # the third company's reserve crosses the cap
+    assert [t["domain"] for t in out] == ["a.com", "b.com"]
+
+
+def test_play3_find_skips_company_on_treg_error(monkeypatch):
+    monkeypatch.setattr(p3.companies, "growth_list", lambda cfg, call, budget: _growth(["a.com", "b.com"]))
+
+    def call(tool, params=None, body=None, headers=None):
+        if body and body.get("domain") == "a.com" or params and params.get("company_id_or_domain") == "a.com":
+            raise TregError("treg.companies.jobs: 503")
+        return ({"output": {"jobs": []}}, 0.0) if tool == "treg.companies.jobs" else ({"data": []}, 0.04)
+    out = p3.find({**cfg(3), "skip": set()}, call, Budget(1), TODAY)
+    assert [t["domain"] for t in out] == ["b.com"]
+    from hiring_signals import log
+    assert log.read(kinds=("discovery_error",))[0]["domain"] == "a.com"
+
+
+def test_play2_arrivals_survive_one_treg_error(monkeypatch):
+    from hiring_signals import watch
+    monkeypatch.setattr(p2.watch, "snapshots", lambda: [Path("leaders-2026-12-16.csv"), Path("leaders-2026-12-23.csv")])
+    monkeypatch.setattr(p2.watch, "read_csv", lambda p: [])
+    arrivals = [{"apollo_id": "x1", "first_name": "Ann", "title": "CTO", "company": "Acme", "domain": "acme.com"},
+                {"apollo_id": "x2", "first_name": "Bo", "title": "CTO", "company": "Beta", "domain": "beta.com"}]
+    monkeypatch.setattr(p2.watch, "arrivals", lambda prev, cur: arrivals)
+
+    def detail(cand, call, budget):
+        if cand["domain"] == "beta.com":
+            raise TregError("apollo.people.enrich: 500")
+        return {"name": "Ann Arrived", "linkedin_url": "https://linkedin.com/in/ann", "title": "CTO", "started": "2026-11"}
+    monkeypatch.setattr(p2.watch, "arrival_detail", detail)
+    out = p2.find({**cfg(2), "skip": set()}, fake, Budget(1), TODAY)
+    assert "acme.com" in [t["domain"] for t in out] and "beta.com" not in [t["domain"] for t in out]

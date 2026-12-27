@@ -11,7 +11,9 @@ Own list: PredictLeads `leaves` events for that domain.
 import sys
 from datetime import date, timedelta
 
-from .. import companies, watch
+from .. import companies, log, watch
+from ..budget import BudgetExceeded
+from ..treg import TregError
 
 NAME = "empty seat"
 HELP = "a leader of your function just left a watched company; pitch the company they left"
@@ -55,11 +57,18 @@ def find(cfg: dict, call, budget, today: date) -> list[dict]:
     for c in watch.departures(prev, cur):
         if c["domain"] in cfg.get("skip", ()):
             continue
-        got = watch.confirm(c, call, budget)
-        if not got:
+        try:
+            got = watch.confirm(c, call, budget)
+            if not got:
+                continue
+            co = cos.get(c["domain"], {})
+            titles, size = _ladder(c["domain"], cfg, call, budget, known=co.get("headcount"))
+        except TregError as e:
+            log.event("discovery_error", domain=c["domain"], error=str(e)[:300])
+            print(f"{c['domain']}: {str(e)[:160]}", file=sys.stderr)
             continue
-        co = cos.get(c["domain"], {})
-        titles, size = _ladder(c["domain"], cfg, call, budget, known=co.get("headcount"))
+        except BudgetExceeded:
+            break  # keep the departures confirmed so far
         out.append({"company": c["company"] or co.get("name") or c["domain"], "domain": c["domain"], "size": size, "industries": co.get("industry", ""),
                     "signal": f"{c['title']} ({got['left_name']}) left between {since} and {until}" + (f", now at {got['now_company']}" if got["now_company"] else ""),
                     "signal_date": until, "evidence_url": got.get("linkedin_url"), "role": c["title"], "left_title": c["title"],

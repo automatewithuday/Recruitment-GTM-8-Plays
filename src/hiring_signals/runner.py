@@ -17,11 +17,19 @@ from .treg import TregError
 from .cache import RunDir
 
 
+RETRY_FLAGS = {"error", "budget"}  # rows the run never finished: not pitched, tried again next run
+
+
+def retryable(row: dict) -> bool:
+    flags = row.get("flags") or []
+    return bool(RETRY_FLAGS & set(flags.split(";") if isinstance(flags, str) else flags))
+
+
 def pitched_domains(root: Path = Path("runs"), suppression: str | None = None) -> set[str]:
     seen = set()
     for p in list(root.glob("*/plays.csv")) + ([Path(suppression)] if suppression and Path(suppression).exists() else []):
         with p.open() as f:
-            seen.update((r.get("domain") or "").strip().lower() for r in csv.DictReader(f))
+            seen.update((r.get("domain") or "").strip().lower() for r in csv.DictReader(f) if not retryable(r))
     seen.discard("")
     return seen
 
@@ -118,7 +126,12 @@ def run(play, cfg: dict, budget, call, today: date | None = None, companies: lis
             for d in companies:
                 if d in seen:
                     continue
-                t = play.check(d, cfg, call, budget, today)
+                try:
+                    t = play.check(d, cfg, call, budget, today)
+                except TregError as e:  # one bad domain does not lose the list
+                    log.event("discovery_error", domain=d, error=str(e)[:300])
+                    print(f"{d}: {str(e)[:160]}", file=sys.stderr)
+                    continue
                 if t:
                     targets.append(t)
                 if len(targets) >= cfg["max_companies"]:
@@ -126,7 +139,7 @@ def run(play, cfg: dict, budget, call, today: date | None = None, companies: lis
         else:
             targets = [t for t in play.find({**cfg, "skip": seen}, call, budget, today) if t["domain"] not in seen][: cfg["max_companies"]]
         run_dir.write("targets", targets)
-    rows = run_dir.read("rows") or []
+    rows = [r for r in run_dir.read("rows") or [] if not retryable(r)]  # error and budget rows run again
     done = {r["domain"] for r in rows}
     for t in targets:
         if t["domain"] in done:

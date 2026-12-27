@@ -50,6 +50,10 @@ def run_one(n: int, a, cfg_all: dict, call=treg.call, today: date | None = None)
         print(f"stopped: {e}", file=sys.stderr)
         log.event("run", budget=a.budget, est=round(est, 4), spent=round(budget.spent, 4), stopped="budget")
         return 2
+    except treg.TregError as e:  # a provider failure outside the row loop (play 7, a watch call): the week goes on
+        print(f"stopped: {str(e)[:300]}", file=sys.stderr)
+        log.event("run", budget=a.budget, est=round(est, 4), spent=round(budget.spent, 4), stopped="error", error=str(e)[:300])
+        return 2
     log.event("run", budget=a.budget, est=round(est, 4), rows=len(rows), spent=round(budget.spent, 4))
     tag = "" if n == 7 else f"-{(today or date.today()):%Y-%m-%d}" + (f"-{cfg['list_name']}" if cfg.get("list_name") else "")
     out = f"runs/{cfg['slug']}-p{n}{tag}/" + ("candidates.csv" if n == 7 else "plays.csv")

@@ -125,3 +125,9 @@ def test_cli_dry_run(capsys):
         budget, yes, max, companies = 0, True, None, None
     assert cli.run_one(4, A, config.load("campaign.example.json")) == 0
     assert "dry run" in capsys.readouterr().out
+
+
+def test_play4_find_keeps_page_one_on_budget_stop(monkeypatch):
+    from test_plays import fake, cfg as pcfg
+    out = p4.find({**pcfg(4), "skip": set(), "max_companies": 5, "stale_days": 0}, fake, Budget(0.088), date(2026, 12, 27))  # page 2 would need another $0.0875
+    assert [t["domain"] for t in out] == ["descr.com"]

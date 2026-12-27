@@ -12,7 +12,9 @@ The person found is the contact, so the spine skips the people search and goes s
 import sys
 from datetime import date
 
-from .. import companies, config, watch
+from .. import companies, config, log, watch
+from ..budget import BudgetExceeded
+from ..treg import TregError
 
 NAME = "new boss, new team"
 HELP = "a VP or head of your function who started recently; they are the contact"
@@ -114,7 +116,14 @@ def _arrivals(cfg: dict, call, budget, today: date) -> list[dict]:
     for a in watch.arrivals(watch.read_csv(snaps[-2]), watch.read_csv(snaps[-1])):
         if a["domain"] in cfg.get("skip", ()):
             continue
-        got = watch.arrival_detail(a, call, budget)
+        try:
+            got = watch.arrival_detail(a, call, budget)
+        except TregError as e:
+            log.event("discovery_error", domain=a["domain"], error=str(e)[:300])
+            print(f"{a['domain']}: {str(e)[:160]}", file=sys.stderr)
+            continue
+        except BudgetExceeded:
+            break
         if not got or (months_ago(got["started"], today) or 0) > _months(cfg):
             continue
         out.append({"company": a["company"], "domain": a["domain"], "size": "", "industries": "",
