@@ -15,6 +15,15 @@ Score each one 1 to 10 on time in role and the listed skills.
 Append the top {shortlist} to candidates.csv with an empty `agreed` column for the agency to fill after speaking to each person.
 ```
 
+## Two maps
+
+This play is the cheap map: 100 headlines, 20 names, about $0.10, no job description. The deep
+map is recruiter-pipeline (github.com/automatewithuday/recruiter-pipeline): a job description in,
+every profile read in full, dated years and stack gated, tiers and a screening question per
+person, about $5 a role. When a play 4, 6 or 8 row carries a real post, point the user there;
+its shortlist.csv joins this bench through `uv run hiring-signals import-shortlist shortlist.csv
+--role "..." --into runs/<slug>-p7/candidates.csv`, `agreed` empty, deduped by LinkedIn URL.
+
 ## How to run it
 
 First run of the day: `uv run hiring-signals check` (free) confirms the treg CLI, sign-in, balance and campaign.json.

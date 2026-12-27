@@ -99,6 +99,16 @@ Play 7 appends its shortlist to `candidates.csv` with an empty `agreed` column; 
 there are never rewritten. Fill `agreed` in after you speak to each person. Only agreed rows count toward "I have N profiles ready this week"; zero agreed
 rows change the offer line to "a shortlist within a week". The email never claims more.
 
+Play 7 is the cheap map: a role, a place and three keywords, 100 headlines read by Sonnet, 20
+names for about $0.10, no job description needed. The deep map is
+[recruiter-pipeline](https://github.com/automatewithuday/recruiter-pipeline): give it the job
+description a play 4, 6 or 8 row points at and it reads every profile in full, gates on dated
+years and stack, tiers the pool and writes a screening question per person, about $5 a role.
+Its shortlist.csv joins the same bench with
+`uv run hiring-signals import-shortlist shortlist.csv --role "..." --into runs/<slug>-p7/candidates.csv`,
+`agreed` empty, deduped by LinkedIn URL; play 6 then matches on its fit reasoning. Play 7 never
+rewrites those rows.
+
 ## Weekly routine
 
 - Monday: plays 1 and 2 (`week mon`). It first takes the week's leader snapshot
