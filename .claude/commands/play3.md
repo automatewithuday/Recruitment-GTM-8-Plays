@@ -4,7 +4,7 @@ description: Play 3, the quiet hiring. Headcount is up, but the company posts no
 
 # Play 3: the quiet hiring
 
-Headcount is up, but the company posts no roles: they hire through referrals, and that pool runs out. Reach the CEO or COO. Expect few hits per run; each screened company costs about $0.05.
+Headcount is up, but the company posts no roles: they hire through referrals, and that pool runs out. Reach the CEO or COO. Run it monthly, not weekly: about 180 companies match the ICP in total and about 1 in 7 screened qualifies, so a weekly run re-screens the same rejects. A screened company costs about $0.02 (the $0.04 PredictLeads confirm only for companies hirebase shows no post for).
 
 The play, in the words you would give Claude Code (values in braces come from campaign.json):
 

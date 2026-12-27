@@ -29,13 +29,13 @@ uv run hiring-signals watch build campaign.json --budget 1             # play 1 
 uv run hiring-signals watch snapshot campaign.json --budget 0          # this week's leaders at those companies, Apollo, $0 (week mon does it)
 uv run hiring-signals play1 campaign.json --budget 1 --max 5            # empty seat: diff of the two newest snapshots
 uv run hiring-signals play2 campaign.json --budget 1 --max 5            # new boss, new team
-uv run hiring-signals play3 campaign.json --budget 2 --max 5            # quiet hiring
+uv run hiring-signals play3 campaign.json --budget 2 --max 10           # quiet hiring, monthly: the pool is ~180 companies
 uv run hiring-signals play4 campaign.json --budget 1 --max 5            # stale opening
 uv run hiring-signals play5 campaign.json --budget 1 --max 5            # missing recruiter
 uv run hiring-signals play6 campaign.json --budget 1 --max 5            # real requirement
 uv run hiring-signals play7 campaign.json --budget 2                    # talent map (candidates.csv)
 uv run hiring-signals play8 campaign.json --budget 1 --max 5            # unposted role
-uv run hiring-signals week mon|wed|fri campaign.json --budget 3         # 1-3 · 4-6 · 7-8
+uv run hiring-signals week mon|wed|fri campaign.json --budget 3         # 1-2 · 4-6 · 7-8 (play 3 monthly)
 uv run hiring-signals routes campaign.json --budget 3 --companies FILE  # Pro vs Flash+verify on the same domains
 uv run hiring-signals import-shortlist shortlist.csv --role "..." --into runs/<slug>/candidates.csv
 ```

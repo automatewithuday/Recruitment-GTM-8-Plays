@@ -1,12 +1,12 @@
 ---
-description: Run the week's plays. mon = plays 1 to 3 (before the post exists), wed = 4 to 6 (the post is live), fri = 7 and 8 (the bench).
+description: Run the week's plays. mon = plays 1 and 2 (before the post exists; play 3 runs monthly on its own), wed = 4 to 6 (the post is live), fri = 7 and 8 (the bench).
 ---
 
 # The weekly routine
 
 Spread the plays across the week so each signal gets fresh attention.
 
-- Monday: plays 1 to 3, the signals that fire before a job post exists.
+- Monday: plays 1 and 2, the signals that fire before a job post exists. Play 3 is a monthly sweep (`/play3 10`): about 180 companies match it in total.
 - Wednesday: plays 4 to 6, live and stale posts.
 - Friday: refresh the talent map (play 7), then play 8 for the strongest agreed candidates.
 

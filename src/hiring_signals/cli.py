@@ -118,7 +118,7 @@ def main(argv=None) -> int:
     i.add_argument("shortlist")
     i.add_argument("--role", required=True, help="the role these candidates fit, as the openers name it")
     i.add_argument("--into", required=True, help="candidates.csv to append to (campaign.json candidates_file)")
-    w = sub.add_parser("week", help="mon: plays 1-3 · wed: 4-6 · fri: 7-8")
+    w = sub.add_parser("week", help="mon: plays 1-2 · wed: 4-6 · fri: 7-8 · play 3 monthly by hand")
     w.add_argument("day", choices=list(plays.WEEK))
     common(w)
     common(sub.add_parser("routes", help="Pro vs Flash+verify on the same domains: found, valid, $ per valid email"))

@@ -56,7 +56,7 @@ estimate, asks before spending over $1, runs, and shows the rows.
 |---|---|---|---|---|
 | 1 Empty seat | A leader of your function left a watched company this week | The senior leader still there, or the CEO under 50 people | Our own detector: weekly $0 Apollo snapshot of leaders at 1,000 growing ICP companies, diffed; each departure confirmed for $0.026 | about $0.30 |
 | 2 New boss | A leader of your function started in the last 2 months | The new leader | AI Ark people search on months in the current job (dates to the month), plus new leader ids between two weekly watch snapshots, confirmed for $0.026 | about $0.50 |
-| 3 Quiet hiring | Headcount up, zero posts | CEO or COO | icypeas growth list, PredictLeads confirms zero openings | $0.50 to $1.50, few hits |
+| 3 Quiet hiring | Headcount up, zero posts | CEO or COO | icypeas growth list, PredictLeads confirms zero openings | about $0.75 for 5; monthly, ~180-company pool |
 | 4 Stale opening | Post live past 60 days | Department head | hirebase career-page index | about $0.35 |
 | 5 Missing recruiter | 4+ roles, nobody in talent | Founder | BlitzAPI companies by jobs, people search for recruiter titles | about $0.25 |
 | 6 Real requirement | Post with full description | Hiring manager | hirebase, Sonnet names the core skill | about $0.25 |
@@ -101,12 +101,13 @@ rows change the offer line to "a shortlist within a week". The email never claim
 
 ## Weekly routine
 
-- Monday: plays 1 to 3 (`week mon`). It first takes the week's leader snapshot
+- Monday: plays 1 and 2 (`week mon`). It first takes the week's leader snapshot
   (`watch snapshot`, $0); play 1 diffs it against last Monday's. Before the first Monday, build
   the watchlist once: `uv run hiring-signals watch build campaign.json --budget 1` (1,000 growing
   ICP companies from icypeas, about $0.38; refresh monthly). The first Monday is a baseline only.
 - Wednesday: plays 4 to 6 (`week wed`).
 - Friday: refresh the talent map, then play 8 (`week fri`).
+- Monthly: play 3 (`/play3 10`). About 180 companies match its ICP in total, so a weekly run only re-screens rejects.
 
 Companies already in any run's `plays.csv`, or in `runs/suppression.csv` (domain,reason),
 are never pitched twice.
