@@ -12,6 +12,7 @@ The play, in the words you would give Claude Code (values in braces come from ca
 Find companies of 10 to 100 people with 4 or more active {function} openings.
 Check each one for anyone with recruiter or talent acquisition in their title.
 Keep only the companies with nobody in that role.
+Confirm each opening is still listed on LinkedIn; count only those.
 Find the founder and get their verified work email.
 ```
 

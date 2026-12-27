@@ -65,7 +65,8 @@ already in any `runs/*/plays.csv` or in `runs/suppression.csv` are never pitched
   plays, statement, open_decisions. Row drops that are not filters live in code: agencies
   (hirebase `is_recruiting_agency`/`is_3rd_party_agency`, BlitzAPI `is_agency: false`) and
   job-system domains (`companies.is_ats`), and in play 4 posts whose own URL answers 404 or 410
-  (`companies.post_gone`, free). Defense is the hirebase `subindustries.exclude` block.
+  (`companies.post_gone`, free), and in play 5 roles HarvestAPI's job detail no longer lists
+  (`p5.live_roles`, $0.001 a job). Defense is the hirebase `subindustries.exclude` block.
 - `.claude/hooks/config-lock.sh` refuses Edit/Write under `config/` and Bash commands that look
   like a write there (`>`, `sed -i`, `tee`, `cp`, `mv`, `rm`). A heredoc or a Python write slips
   past: never edit `config/` from the shell once the ICP is approved.

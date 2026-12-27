@@ -4,6 +4,7 @@ from pathlib import Path
 
 from hiring_signals import companies, config, runner, spine
 from hiring_signals.budget import Budget
+from hiring_signals.treg import TregError
 from hiring_signals.plays import (p2_new_boss as p2, p3_quiet_hiring as p3,
                                   p5_missing_recruiter as p5, p6_real_requirement as p6, p7_talent_map as p7,
                                   p8_unposted_role as p8)
@@ -86,10 +87,27 @@ def fake(tool, params=None, body=None, headers=None):
     if tool == "treg.companies.jobs.search":
         return {"output": {"jobs": [] if body["domain"] == "cirasync.com" else [{"title": "backend engineer"}]}}, 0.0015
     if tool == "blitzapi.companies.tam-by-jobs":
-        return {"results": [{"company": {"name": "Board", "domain": "board.com", "employees_on_linkedin": 30, "industry": "Software"}, "matched_jobs": 400},
-                            {"company": {"name": "Tiny", "domain": "tiny.com", "employees_on_linkedin": 40, "industry": "Software"}, "matched_jobs": 6},
-                            {"company": {"name": "Staffed", "domain": "staffed.com", "employees_on_linkedin": 60, "industry": "Software"}, "matched_jobs": 9},
+        li = lambda n: f"https://www.linkedin.com/company/{n}"
+        return {"results": [{"company": {"name": "Board", "domain": "board.com", "employees_on_linkedin": 30, "industry": "Software", "linkedin_url": li("board")}, "matched_jobs": 400},
+                            {"company": {"name": "Closed", "domain": "closed.com", "employees_on_linkedin": 50, "industry": "Software", "linkedin_url": li("closed")}, "matched_jobs": 5},
+                            {"company": {"name": "Tiny", "domain": "tiny.com", "employees_on_linkedin": 40, "industry": "Software", "linkedin_url": li("tiny")}, "matched_jobs": 9},
+                            {"company": {"name": "Staffed", "domain": "staffed.com", "employees_on_linkedin": 60, "industry": "Software", "linkedin_url": li("staffed")}, "matched_jobs": 9},
                             {"company": {"name": "Parent", "domain": None}, "matched_jobs": 0}]}, 0.004
+    if tool == "blitzapi.jobs.company":
+        co = body["company_linkedin_url"].rsplit("/", 1)[-1]
+        if co == "closed":
+            return {"results": [{"title": f"Engineer {i}", "url": f"https://www.linkedin.com/jobs/view/engineer-{i}-at-closed-90000000{i}"} for i in range(5)]}, 0.005
+        # Tiny: 9 postings, 6 distinct titles (one role posted in three countries), 7 of the 9 still listed
+        rows = [{"title": f"Engineer {i}", "url": f"https://de.linkedin.com/jobs/view/engineer-{i}-at-tiny-80000000{i}"} for i in range(6)]
+        rows += [{"title": "Engineer 0", "url": f"https://{cc}.linkedin.com/jobs/view/engineer-0-at-tiny-8000001{k}"} for k, cc in enumerate(("fr", "nl", "uk"))]
+        return {"results": rows}, 0.009
+    if tool == "harvestapi.linkedin.job.get":
+        jid = params["jobId"]
+        if jid.startswith("9"):
+            return {"element": {"jobState": "CLOSED"}}, 0.001
+        if jid == "800000005":
+            raise TregError("harvestapi.linkedin.job.get: Not found")  # removed from LinkedIn, not charged
+        return {"element": {"jobState": "LISTED"}}, 0.001
     if tool == "hirebase.jobs.search":
         return {"jobs": [{"job_title": "Backend Engineer", "date_posted": "2026-11-20", "company_name": "Descr", "company_link": "descr.com",
                           "application_link": "https://x", "description": "You will own our Go services on Kubernetes.",
@@ -123,9 +141,12 @@ def test_play3_quiet_hiring(tmp_path, monkeypatch):
 
 def test_play5_missing_recruiter(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
+    co = p5.body(cfg(5))["company"]  # the yaml's blitzapi block goes to the server as written
+    assert co["is_agency"] is False and co["employee_count"] == {"min": 10, "max": 100} and co["industry"]["include"][0] == "Software Development"
     rows = runner.run(p5, cfg(5), Budget(2), fake, TODAY)
-    assert [r["domain"] for r in rows] == ["tiny.com"]  # Board posts 400 jobs on 30 people, Staffed has a recruiter, Parent has no domain
-    assert rows[0]["opener"].startswith("6 open roles")
+    assert [r["domain"] for r in rows] == ["tiny.com"]  # Board posts 400 jobs on 30 people, Closed's roles are all CLOSED, Staffed has a recruiter, Parent has no domain
+    assert rows[0]["opener"].startswith("5 open roles") and rows[0]["evidence_url"].endswith("engineer-0-at-tiny-800000000")  # 6 titles, one removed
+    assert rows[0]["contact_title"] == "CEO"  # executive titles only, no fallback down the engineering ladder
 
 
 def test_play6_skill(tmp_path, monkeypatch):

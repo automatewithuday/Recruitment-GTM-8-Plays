@@ -33,7 +33,8 @@ filters:   # provider vocab verified 2026-12-23
     icypeas:
       industry: { include: [Software Development, IT Services and IT Consulting, Technology, Information and Internet, Computer Software, Internet],
                   exclude: [Staffing and Recruiting, Human Resources Services] }
-    blitzapi:   { industry: { include: [Software, Information Technology] } }   # after the call: no documented industry key
+    blitzapi:   { industry: { include: [Software Development, IT Services and IT Consulting, "Technology, Information and Internet", Computer Software, Information Technology and Services, Internet],
+                              exclude: [Staffing and Recruiting, Human Resources Services] } }   # company.industry: exact LinkedIn labels, 422 otherwise; verified live 2026-12-27
     aiark:      { industries: { any: { include: { mode: SMART, content: [software development, information technology] } } } }   # account.industries; values from ai-ark.com/static/industries.csv
   seniority:    # who counts as a leader for the departure watch
     apollo:     { person_seniorities: [c_suite, vp, head] }                # owner, founder, c_suite, partner, vp, head, director, manager, senior, entry, intern
