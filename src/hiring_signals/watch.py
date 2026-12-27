@@ -175,8 +175,11 @@ def confirm(cand: dict, call, budget) -> dict | None:
     same_name = bool(org.get("name")) and norm_name(org["name"]) == norm_name(cand["company"])  # alias domains: getacme.com vs acme.com
     if same_domain or same_name:
         return None
+    want = norm_name(cand.get("company"))
+    old = next((j for j in p.get("employment_history") or [] if norm_name(j.get("organization_name")) == want and j.get("end_date")), {})
     return {"left_name": p.get("name") or " ".join(x for x in (p.get("first_name"), p.get("last_name")) if x) or cand.get("first_name", ""),
-            "linkedin_url": p.get("linkedin_url"), "now_company": org.get("name") or cand.get("moved_to") or "", "now_title": p.get("title") or ""}
+            "linkedin_url": p.get("linkedin_url"), "now_company": org.get("name") or cand.get("moved_to") or "", "now_title": p.get("title") or "",
+            "left_date": str(old.get("end_date") or "")[:10]}  # when the old job ended, from the enrich already paid for; '' when Apollo has no date
 
 
 def arrivals(prev: list[dict], cur: list[dict]) -> list[dict]:

@@ -50,6 +50,12 @@
         "python",
         "go",
         "kubernetes"
+      ],
+      "talent_role_synonyms": [
+        "backend developer",
+        "software engineer backend",
+        "server-side engineer",
+        "back-end engineer"
       ]
     },
     "sales": {
@@ -90,6 +96,11 @@
         "outbound",
         "cold calling",
         "Salesforce"
+      ],
+      "talent_role_synonyms": [
+        "sales development representative",
+        "business development representative",
+        "BDR"
       ]
     }
   },
@@ -97,7 +108,8 @@
     "1": {
       "watch_companies": 1000,
       "watch_growth_pct": 5,
-      "ceo_under_employees": 50
+      "ceo_under_employees": 100,
+      "max_departure_days": 60
     },
     "2": {
       "started_within_months": 2

@@ -9,7 +9,7 @@ Under `ceo_under_employees` people the ladder starts at the executives, as the a
 Own list: PredictLeads `leaves` events for that domain.
 """
 import sys
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 from .. import companies, log, watch
 from ..budget import BudgetExceeded
@@ -79,10 +79,15 @@ def find(cfg: dict, call, budget, today: date) -> list[dict]:
             budget.mark("budget")
             break  # keep the departures confirmed so far
         title = companies.matched_title(c["title"], cfg["leader_titles"]) or c["title"]  # the list's spelling, not Apollo's "CTO | Head of ..."
+        left = got.get("left_date") or ""
+        limit = cfg.get("max_departure_days")
+        if left and limit and (today - datetime.strptime(left, "%Y-%m-%d").date()).days > limit:
+            continue  # Apollo noticed it this week; the person left months ago (41 of 249 rows last refreshed before December)
         done.add(c["domain"])
+        when = f"left on {left}" if left else f"left between {since} and {until}"
         out.append({"company": c["company"] or co.get("name") or c["domain"], "domain": c["domain"], "size": size, "industries": co.get("industry", ""),
-                    "signal": f"{title} ({got['left_name']}) left between {since} and {until}" + (f", now at {got['now_company']}" if got["now_company"] else ""),
-                    "signal_date": until, "evidence_url": got.get("linkedin_url"), "role": title, "left_title": title,
+                    "signal": f"{title} ({got['left_name']}) {when}" + (f", now at {got['now_company']}" if got["now_company"] else ""),
+                    "signal_date": left or until, "evidence_url": got.get("linkedin_url"), "role": title, "left_title": title,
                     "left_name": got["left_name"], "contact_titles": titles})
         if len(out) >= cfg["max_companies"]:
             break

@@ -95,7 +95,8 @@ def test_estimate_play2_has_no_ladder():
 
 def test_estimate_own_list_scales_with_domains():
     from hiring_signals.plays import p3_quiet_hiring as p3
-    assert cli._estimate(p3, cfg(3), 100) > cli._estimate(p3, cfg(3), None) + 100 * 0.04
+    c = cfg(3)
+    assert abs((cli._estimate(p3, c, 100) - cli._estimate(p3, c, None)) - (100 * p3.OWN_USD - p3.estimate(c))) < 1e-9  # own lists are priced per domain
 
 
 def test_catch_all_email_is_flagged(tmp_path, monkeypatch):

@@ -252,3 +252,19 @@ def test_play1_ladder_starts_with_executives_when_a_c_level_left():
     assert titles[: len(CFG["executive_titles"])] == CFG["executive_titles"]
     titles, _ = p1._ladder("acme.com", CFG, fake, Budget(1), known="500", left_title="VP Engineering")
     assert titles[0] == CFG["leader_titles"][0]
+
+
+def test_confirm_reads_the_departure_date_and_play1_drops_old_ones(monkeypatch):
+    cand = {"apollo_id": "x", "domain": "betalabs.com", "company": "Beta Labs", "first_name": "Bea", "title": "CTO"}
+    hist = [{"current": True, "title": "CTO", "organization_name": "NewCo", "start_date": "2026-11-01", "end_date": None},
+            {"current": False, "title": "CTO", "organization_name": "Beta Labs", "start_date": "2021-01-01", "end_date": "2026-10-15"}]
+    got = watch.confirm(cand, _enrich({"name": "Bea Gone", "organization": {"name": "NewCo", "primary_domain": "newco.com"}, "employment_history": hist}), Budget(1))
+    assert got["left_date"] == "2026-10-15"
+    monkeypatch.setattr(p1.watch, "snapshots", lambda: [Path("leaders-2026-12-16.csv"), Path("leaders-2026-12-23.csv")])
+    monkeypatch.setattr(p1.watch, "read_csv", lambda p: [])
+    monkeypatch.setattr(p1.watch, "departures", lambda prev, cur, watched=None: [cand, {**cand, "apollo_id": "y", "domain": "acme.com", "company": "Acme"}])
+    monkeypatch.setattr(p1, "_ladder", lambda domain, cfg, call, budget, known=None, left_title=None: (cfg["leader_titles"], "100"))
+    dates = {"betalabs.com": "2026-08-01", "acme.com": "2026-12-01"}  # 144 days and 22 days before TODAY
+    monkeypatch.setattr(p1.watch, "confirm", lambda c, call, budget: {"left_name": "X", "linkedin_url": None, "now_company": "NewCo", "now_title": "", "left_date": dates[c["domain"]]})
+    out = p1.find({**CFG, "skip": set(), "max_departure_days": 60}, fake, Budget(1), TODAY)
+    assert [t["domain"] for t in out] == ["acme.com"] and out[0]["signal_date"] == "2026-12-01" and "left on 2026-12-01" in out[0]["signal"]

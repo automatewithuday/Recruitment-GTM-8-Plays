@@ -309,7 +309,7 @@ def test_play8_find_keeps_targets_on_budget_stop(monkeypatch):
     monkeypatch.setattr(p8.runner, "candidates", lambda cfg, role, skill=None: bench_rows)
     monkeypatch.setattr(p8.companies, "growth_list", lambda cfg, call, budget, skip=frozenset(): _growth(["a.com", "b.com", "c.com"]))
     call = lambda tool, params=None, body=None, headers=None: ({"output": {"jobs": []}}, 0.02)  # TheirStack miss billed
-    out = p8.find({**cfg(8), "skip": set()}, call, Budget(0.06), TODAY)  # the third company's reserve crosses the cap
+    out = p8.find({**cfg(8), "skip": set()}, call, Budget(0.13), TODAY)  # the third company's confirm reserve crosses the cap
     assert [t["domain"] for t in out] == ["a.com", "b.com"]
 
 
@@ -754,3 +754,37 @@ def test_play2_newest_start_first():
     older = {"domain": "a.com", "signal_date": "2026-10"}
     newer = {"domain": "b.com", "signal_date": "2026-12"}
     assert [t["domain"] for t in p2._newest_first([older, newer, {"domain": "c.com", "signal_date": ""}])] == ["b.com", "a.com", "c.com"]
+
+
+# --- picks 9r 9s: play 8 PredictLeads confirm with synonyms, play 3 screens 7 per target ---
+
+def test_play8_predictleads_confirm_matches_role_synonyms(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    bench()
+    asked = []
+
+    def call(tool, params=None, body=None, headers=None):
+        if tool == "predictleads.companies.job_openings":
+            asked.append(params["company_id_or_domain"])
+            return {"data": [{"attributes": {"title": "Software Engineer, Backend"}}], "meta": {}}, 0.04  # a backend post under another title
+        return fake(tool, params, body, headers)
+    assert runner.run(p8, cfg(8), Budget(2), call, TODAY) == []  # cirasync passed hirebase and TheirStack, PredictLeads shows the role
+    assert asked == ["cirasync.com"]  # poster.com never reached the $0.04 step: hirebase found a post
+    assert abs(p8.estimate(cfg(8)) - (100 * companies.GROWTH_ROW_USD + 5 * p8.SCREEN_PER_TARGET * companies.POSTING_CAP + 5 * p8.CONFIRM)) < 1e-9
+
+
+def test_play8_predictleads_error_skips_company(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    bench()
+
+    def call(tool, params=None, body=None, headers=None):
+        if tool == "predictleads.companies.job_openings":
+            raise TregError("predictleads.companies.job_openings: 400 bad domain")
+        return fake(tool, params, body, headers)
+    b = Budget(2)
+    assert p8.find({**cfg(8), "skip": set()}, call, b, TODAY) == [] and b.incomplete == "error"
+
+
+def test_play3_screens_seven_per_target():
+    assert p3.SCREEN_PER_TARGET == 7
+    assert abs(p3.estimate(cfg(3)) - (100 * companies.GROWTH_ROW_USD + 5 * 7 * (p3.CHEAP_JOBS + p3.CONFIRM))) < 1e-9
