@@ -49,8 +49,9 @@ def _same_company(row: dict, domain: str, company: str | None) -> bool:
     return stem in got.replace(" ", "") or bool(want) and any(w in got for w in want.split()[:2] if len(w) > 2)
 
 
-def person(domain: str, titles: list[str], call, budget, company: str | None = None) -> dict | None:
-    """First hit down the title preference list whose title and employer both match. Each call capped at PERSON_CAP."""
+def person(domain: str, titles: list[str], call, budget, company: str | None = None, exclude_name: str | None = None) -> dict | None:
+    """First hit down the title preference list whose title and employer both match. Each call capped at PERSON_CAP.
+    `exclude_name` is the person who just left (play 1): the finders still list them at the old employer."""
     for t in titles:
         budget.add(PERSON_CAP)
         data, usd = call(PEOPLE, body={"company_domain": domain, "title": t, "limit": 3},
@@ -59,6 +60,8 @@ def person(domain: str, titles: list[str], call, budget, company: str | None = N
         for p in (data.get("output") or {}).get("people") or []:
             name = _first(p, "full_name", "name")
             title = _first(p, "title", "job_title", "headline") or ""
+            if exclude_name and name and name.strip().lower() == exclude_name.strip().lower():
+                continue
             if name and companies.title_matches(title, [t]) and not companies.title_excluded(title) and _same_company(p, domain, company):
                 return {"contact_name": name, "contact_title": title,
                         "linkedin_url": linkedin_url(_first(p, "linkedin_url", "linkedin", "profile_url"))}

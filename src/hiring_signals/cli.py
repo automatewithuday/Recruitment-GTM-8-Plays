@@ -167,8 +167,10 @@ def main(argv=None) -> int:
     if a.cmd == "watch":
         return run_watch(a.what, a, cfg_all)
     if a.cmd == "week":
-        if a.day == "mon":
-            run_watch("snapshot", a, cfg_all)  # $0; play 1 diffs this against last Monday's
+        if a.day == "mon" and a.budget > 0:
+            run_watch("snapshot", a, cfg_all)  # $0; play 1 diffs this against last Monday's. A dry run takes none: a Sunday rehearsal must not shorten Monday's diff
+        elif a.day == "mon":
+            print("dry run · no snapshot taken (week mon --budget N takes this week's leader snapshot first)")
         return max(run_one(n, a, cfg_all) for n in plays.WEEK[a.day])
     if a.cmd == "routes":
         return run_routes(a, cfg_all)

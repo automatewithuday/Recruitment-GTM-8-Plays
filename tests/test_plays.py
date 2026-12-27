@@ -333,7 +333,7 @@ def test_play2_arrivals_survive_one_treg_error(monkeypatch):
                 {"apollo_id": "x2", "first_name": "Bo", "title": "CTO", "company": "Beta", "domain": "beta.com"}]
     monkeypatch.setattr(p2.watch, "arrivals", lambda prev, cur: arrivals)
 
-    def detail(cand, call, budget):
+    def detail(cand, call, budget, leader_titles=None):
         if cand["domain"] == "beta.com":
             raise TregError("apollo.people.enrich: 500")
         return {"name": "Ann Arrived", "linkedin_url": "https://linkedin.com/in/ann", "title": "CTO", "started": "2026-11"}

@@ -119,7 +119,7 @@ def _arrivals(cfg: dict, call, budget, today: date) -> list[dict]:
         if a["domain"] in cfg.get("skip", ()):
             continue
         try:
-            got = watch.arrival_detail(a, call, budget)
+            got = watch.arrival_detail(a, call, budget, cfg["leader_titles"])
         except TregError as e:
             log.event("discovery_error", domain=a["domain"], error=str(e)[:300])
             print(f"{a['domain']}: {str(e)[:160]}", file=sys.stderr)

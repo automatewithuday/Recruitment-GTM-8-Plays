@@ -54,11 +54,14 @@ def find(cfg: dict, call, budget, today: date) -> list[dict]:
     prev, cur = watch.read_csv(snaps[-2]), watch.read_csv(snaps[-1])
     since, until = snaps[-2].stem.removeprefix("leaders-"), snaps[-1].stem.removeprefix("leaders-")
     cos = {c["domain"]: c for c in watch.read_csv(watch.companies_path())}
-    out = []
-    for c in watch.departures(prev, cur):
-        if c["domain"] in cfg.get("skip", ()):
+    out, done, confirms = [], set(), 0
+    for c in watch.departures(prev, cur, watched=set(cos) or None):
+        if c["domain"] in cfg.get("skip", ()) or c["domain"] in done:
             continue
+        if confirms >= CANDIDATES_PER_TARGET * cfg["max_companies"]:
+            break  # the estimate's ceiling; the rest wait for next week's diff
         try:
+            confirms += 1
             got = watch.confirm(c, call, budget)
             if not got:
                 continue
@@ -70,10 +73,12 @@ def find(cfg: dict, call, budget, today: date) -> list[dict]:
             continue
         except BudgetExceeded:
             break  # keep the departures confirmed so far
+        title = companies.matched_title(c["title"], cfg["leader_titles"]) or c["title"]  # the list's spelling, not Apollo's "CTO | Head of ..."
+        done.add(c["domain"])
         out.append({"company": c["company"] or co.get("name") or c["domain"], "domain": c["domain"], "size": size, "industries": co.get("industry", ""),
-                    "signal": f"{c['title']} ({got['left_name']}) left between {since} and {until}" + (f", now at {got['now_company']}" if got["now_company"] else ""),
-                    "signal_date": until, "evidence_url": got.get("linkedin_url"), "role": c["title"], "left_title": c["title"],
-                    "contact_titles": titles})
+                    "signal": f"{title} ({got['left_name']}) left between {since} and {until}" + (f", now at {got['now_company']}" if got["now_company"] else ""),
+                    "signal_date": until, "evidence_url": got.get("linkedin_url"), "role": title, "left_title": title,
+                    "left_name": got["left_name"], "contact_titles": titles})
         if len(out) >= cfg["max_companies"]:
             break
     return out

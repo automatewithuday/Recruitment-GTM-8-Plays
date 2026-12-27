@@ -95,7 +95,7 @@ def test_play1_diffs_confirms_and_pitches(tmp_path, monkeypatch):
     rows = runner.run(p1, CFG, budget, fake, TODAY)
     # a2 confirmed still at Acme (dropped); b2 confirmed gone to NewCo (pitched). Beta Labs has 120 people: leaders first.
     assert [r["domain"] for r in rows] == ["betalabs.com"]
-    assert "Chief Technology Officer (Bea Gone) left between 2026-12-16 and 2026-12-23, now at NewCo" == rows[0]["signal"]
+    assert "CTO (Bea Gone) left between 2026-12-16 and 2026-12-23, now at NewCo" == rows[0]["signal"]  # the list's spelling, not Apollo's
     assert rows[0]["contact_title"] == CFG["leader_titles"][0] and rows[0]["email"] == "casey@betalabs.com" and rows[0]["size"] == "120"
     assert "moved on" in rows[0]["opener"] and abs(budget.spent - (2 * 0.026 + 0.004)) < 1e-9
 
@@ -136,7 +136,7 @@ def test_play1_find_survives_one_treg_error(monkeypatch):
     monkeypatch.setattr(p1.watch, "read_csv", lambda p: [])
     cands = [{"apollo_id": "a", "title": "CTO", "company": "Acme", "domain": "acme.com", "first_name": "A"},
              {"apollo_id": "b", "title": "CTO", "company": "Beta", "domain": "beta.com", "first_name": "B"}]
-    monkeypatch.setattr(p1.watch, "departures", lambda prev, cur: cands)
+    monkeypatch.setattr(p1.watch, "departures", lambda prev, cur, watched=None: cands)
 
     def confirm(c, call, budget):
         if c["domain"] == "beta.com":
@@ -146,3 +146,102 @@ def test_play1_find_survives_one_treg_error(monkeypatch):
     monkeypatch.setattr(p1, "_ladder", lambda domain, cfg, call, budget, known=None: (cfg["leader_titles"], "100"))
     out = p1.find({**CFG, "skip": set()}, fake, Budget(1), TODAY)
     assert [t["domain"] for t in out] == ["acme.com"]
+
+
+def _enrich(person):
+    return lambda tool, params=None, body=None, headers=None, method=None: ({"person": person}, 0.026)
+
+
+def test_confirm_table():
+    cand = {"apollo_id": "x", "domain": "getacme.com", "company": "Acme", "first_name": "Bea", "title": "CTO"}
+    assert watch.confirm(cand, _enrich(None), Budget(1)) is None                                  # empty answer proves nothing
+    assert watch.confirm(cand, _enrich({"name": "Bea", "organization": {"name": "Acme", "primary_domain": "acme.com"}}), Budget(1)) is None  # alias domain, same employer
+    assert watch.confirm(cand, _enrich({"name": "Bea", "title": "CPO", "organization": {"name": "Acme Inc", "primary_domain": "getacme.com"}}), Budget(1)) is None  # new title, same company
+    got = watch.confirm(cand, _enrich({"name": "Bea Gone", "organization": {"name": "NewCo", "primary_domain": "newco.com"}}), Budget(1))
+    assert got["now_company"] == "NewCo" and got["left_name"] == "Bea Gone"
+
+
+def test_arrival_detail_matches_company_and_title():
+    cand = {"apollo_id": "x", "domain": "acme.com", "company": "Acme", "first_name": "Ann", "title": "CTO"}
+    hist = [{"current": True, "title": "Advisor", "organization_name": "SideCo", "start_date": "2026-11-01", "end_date": None},
+            {"current": True, "title": "CTO", "organization_name": "Acme", "start_date": "2026-10-01", "end_date": None}]
+    got = watch.arrival_detail(cand, _enrich({"name": "Ann A", "title": "CTO", "organization": {"primary_domain": "acme.com"}, "employment_history": hist}), Budget(1), CFG["leader_titles"])
+    assert got["started"] == "2026-10" and got["title"] == "CTO"
+    frac = _enrich({"name": "Ann A", "title": "Fractional CTO", "organization": {"primary_domain": "acme.com"}, "employment_history": hist})
+    assert watch.arrival_detail(cand, frac, Budget(1), CFG["leader_titles"]) is None
+    undated = _enrich({"name": "Ann A", "title": "CTO", "organization": {"primary_domain": "acme.com"},
+                       "employment_history": [{"current": True, "title": "CTO", "organization_name": "Acme", "start_date": None, "end_date": None}]})
+    assert watch.arrival_detail(cand, undated, Budget(1), CFG["leader_titles"])["started"] == ""
+
+
+def test_departures_ignores_unwatched_and_keeps_all_per_company():
+    prev = [{"apollo_id": "a1", "title": "VP Engineering", "company": "Acme", "domain": "acme.com"},
+            {"apollo_id": "a2", "title": "CTO", "company": "Acme", "domain": "acme.com"},
+            {"apollo_id": "a3", "title": "Head of IT", "company": "Acme", "domain": "acme.com"},
+            {"apollo_id": "o1", "title": "CTO", "company": "Old", "domain": "old.com"}]
+    cur = [{"apollo_id": "a1", "title": "VP Engineering", "company": "Acme", "domain": "acme.com"}]
+    got = watch.departures(prev, cur, watched={"acme.com"})
+    assert sorted(d["apollo_id"] for d in got) == ["a2", "a3"]  # both Acme departures returned; Old left the watchlist, not the company
+
+
+def test_play1_contact_is_not_the_leaver(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(p1.watch, "snapshots", lambda: [Path("leaders-2026-12-16.csv"), Path("leaders-2026-12-23.csv")])
+    monkeypatch.setattr(p1.watch, "read_csv", lambda p: [{"domain": "acme.com", "name": "Acme", "headcount": "120"}] if "companies" in str(p) else [])
+    monkeypatch.setattr(p1.watch, "departures", lambda prev, cur, watched=None: [{"apollo_id": "a", "title": "CTO | Head of Product / R&D", "company": "Acme", "domain": "acme.com", "first_name": "Bea"}])
+    monkeypatch.setattr(p1.watch, "confirm", lambda c, call, budget: {"left_name": "Bea Gone", "linkedin_url": "https://linkedin.com/in/bea", "now_company": "NewCo", "now_title": ""})
+
+    def call(tool, params=None, body=None, headers=None, method=None):
+        if tool.startswith("treg.people.search"):
+            return {"output": {"people": [{"full_name": "Bea Gone", "title": body["title"], "linkedin_url": "https://linkedin.com/in/bea"},
+                                          {"full_name": "Casey Stays", "title": body["title"], "linkedin_url": "https://linkedin.com/in/casey"}]}}, 0.0
+        return fake(tool, params, body, headers, method)
+    rows = runner.run(p1, CFG, Budget(1), call, TODAY)
+    assert rows[0]["contact_name"] == "Casey Stays" and rows[0]["left_title"] == "CTO" and "your CTO moved on" in rows[0]["opener"]
+
+
+def test_play1_caps_confirms(monkeypatch):
+    cands = [{"apollo_id": f"c{i}", "title": "CTO", "company": f"Co{i}", "domain": f"co{i}.com", "first_name": "X"} for i in range(12)]
+    monkeypatch.setattr(p1.watch, "snapshots", lambda: [Path("leaders-2026-12-16.csv"), Path("leaders-2026-12-23.csv")])
+    monkeypatch.setattr(p1.watch, "read_csv", lambda p: [])
+    monkeypatch.setattr(p1.watch, "departures", lambda prev, cur, watched=None: cands)
+    monkeypatch.setattr(p1, "_ladder", lambda domain, cfg, call, budget, known=None: (cfg["leader_titles"], "100"))
+    n = {"confirms": 0}
+
+    def confirm(c, call, budget):
+        n["confirms"] += 1
+        return None  # everyone still there
+    monkeypatch.setattr(p1.watch, "confirm", confirm)
+    assert p1.find({**CFG, "skip": set(), "max_companies": 2}, fake, Budget(5), TODAY) == []
+    assert n["confirms"] == p1.CANDIDATES_PER_TARGET * 2
+
+
+def test_week_dry_run_takes_no_snapshot(monkeypatch):
+    from hiring_signals import cli
+
+    def no_snapshot(*a, **k):
+        raise AssertionError("a dry run took a snapshot")
+    monkeypatch.setattr(cli, "run_watch", no_snapshot)
+    monkeypatch.setattr(cli, "run_one", lambda *a, **k: 0)
+    assert cli.main(["week", "mon", "campaign.example.json", "--budget", "0"]) == 0
+
+
+def test_snapshot_refuses_empty_or_collapsed(tmp_path, monkeypatch):
+    import pytest
+    monkeypatch.chdir(tmp_path)
+    watch.build({**CFG, "watch_companies": 3}, fake, Budget(1))
+    empty = lambda tool, params=None, body=None, headers=None, method=None: ({"total_entries": 0, "people": []}, 0.0)
+    with pytest.raises(SystemExit):
+        watch.snapshot(CFG, empty, Budget(1), TODAY)
+    assert not watch.leaders_path(TODAY).exists()
+    big = [{"apollo_id": f"p{i}", "first_name": "P", "title": "CTO", "company": "Acme", "domain": "acme.com", "last_refreshed_at": ""} for i in range(10)]
+    watch._write(watch.leaders_path(date(2026, 12, 16)), big, watch.LEADER_COLUMNS)
+    with pytest.raises(SystemExit):
+        watch.snapshot(CFG, fake, Budget(1), TODAY)  # fake answers 4 rows: under half of last week's 10
+
+
+def test_link_hosts_are_not_companies():
+    from hiring_signals import companies
+    assert all(companies.is_ats(d) for d in ("calendly.com", "linktr.ee", "bit.ly", "form.jotform.com"))
+    assert companies.matched_title("CTO | Head of Product / R&D", CFG["leader_titles"]) == "CTO"
+    assert companies.matched_title("Vice President of Engineering", CFG["leader_titles"]) == "VP Engineering"

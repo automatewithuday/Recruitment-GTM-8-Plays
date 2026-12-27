@@ -10,7 +10,8 @@ from . import config
 ATS_DOMAINS = {"icims.com", "greenhouse.io", "lever.co", "ashbyhq.com", "workable.com", "smartrecruiters.com",
                "myworkdayjobs.com", "jobvite.com", "bamboohr.com", "breezy.hr", "applytojob.com", "recruitee.com",
                "paylocity.com", "adp.com", "ultipro.com", "successfactors.com", "taleo.net", "manatal.com",
-               "linkedin.com", "indeed.com", "glassdoor.com"}
+               "linkedin.com", "indeed.com", "glassdoor.com",
+               "calendly.com", "linktr.ee", "bit.ly", "jotform.com", "lnk.bio", "beacons.ai"}  # link hosts icypeas reports as a website (2026-12-27)
 
 JOBS_CAP = 0.045  # USD ceiling for one treg.companies.jobs call: free boards, hirebase, then PredictLeads
 
@@ -68,6 +69,11 @@ def title_matches(title: str | None, wanted: list[str]) -> bool:
     do not (word-subset matching let both through on 2026-12-23)."""
     t = f" {norm_title(title)} "
     return any(f" {norm_title(want)} " in t for want in wanted if norm_title(want))
+
+
+def matched_title(title: str | None, wanted: list[str]) -> str | None:
+    """The entry of `wanted` that `title` matches, as the list spells it: what an opener may say."""
+    return next((w for w in wanted if title_matches(title, [w])), None)
 
 
 def _job_row(j: dict) -> dict:

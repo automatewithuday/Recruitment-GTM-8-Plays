@@ -121,6 +121,10 @@ def snapshot(cfg: dict, call, budget, today: date) -> list[dict]:
                 break
             page += 1
     rows = list({r["apollo_id"]: r for r in rows}.values())  # Apollo repeats a person across pages (seen live 2026-12-23)
+    last = snapshots()
+    if not rows or (last and len(rows) < len(read_csv(last[-1])) / 2):
+        raise SystemExit(f"watch: Apollo answered {len(rows)} leaders" + (f" against {len(read_csv(last[-1]))} in {last[-1].name}" if last else "")
+                         + "; not saved, a diff against it would read every leader as departed")
     unmapped = sum(1 for r in rows if not r["domain"])
     if unmapped:
         print(f"watch: {unmapped} of {len(rows)} leader rows name a company not in companies.csv; they cannot be pitched", file=sys.stderr)
@@ -128,9 +132,11 @@ def snapshot(cfg: dict, call, budget, today: date) -> list[dict]:
     return rows
 
 
-def departures(prev: list[dict], cur: list[dict]) -> list[dict]:
+def departures(prev: list[dict], cur: list[dict], watched: set[str] | None = None) -> list[dict]:
     """Leaders in prev whose Apollo id is gone from cur, or now sits under another company. A company with two or
-    more leaders in prev and none in cur was dropped by the index: unknown, not departed. One row per company."""
+    more leaders in prev and none in cur was dropped by the index: unknown, not departed. A company no longer in
+    `watched` (the current companies.csv) left the list, not the person. Every departed leader is returned; the
+    caller confirms them in order and stops per company after the first real one."""
     prev = list({r["apollo_id"]: r for r in prev}.values())  # counts are of distinct people
     cur = list({r["apollo_id"]: r for r in cur}.values())
     cur_by_id = {r["apollo_id"]: r for r in cur}
@@ -140,18 +146,18 @@ def departures(prev: list[dict], cur: list[dict]) -> list[dict]:
     prev_count = {}
     for r in prev:
         prev_count[norm_name(r["company"])] = prev_count.get(norm_name(r["company"]), 0) + 1
-    out: dict[str, dict] = {}
+    out: list[dict] = []
     for r in prev:
         key = norm_name(r["company"])
-        if not r.get("domain") or r["domain"] in out:
+        if not r.get("domain") or (watched is not None and r["domain"] not in watched):
             continue
         now = cur_by_id.get(r["apollo_id"])
         if now and norm_name(now["company"]) == key:
             continue  # still there
         if not now and cur_count.get(key, 0) == 0 and prev_count.get(key, 0) >= 2:
             continue  # the whole company vanished from the index
-        out[r["domain"]] = {**r, "moved_to": (now or {}).get("company", "")}
-    return list(out.values())
+        out.append({**r, "moved_to": (now or {}).get("company", "")})
+    return out
 
 
 def confirm(cand: dict, call, budget) -> dict | None:
@@ -160,9 +166,13 @@ def confirm(cand: dict, call, budget) -> dict | None:
     data, usd = call(APOLLO_ENRICH, params={"id": cand["apollo_id"]}, method="POST")
     budget.spent -= CONFIRM_USD - usd
     p = data.get("person") or {}
+    if not p:
+        return None  # an empty answer proves nothing; never a departure
     org = p.get("organization") or {}
     now_domain = companies.domain(org.get("primary_domain") or org.get("website_url"))
-    if (now_domain and now_domain == cand["domain"]) or (not now_domain and org.get("name") and norm_name(org["name"]) == norm_name(cand["company"])):
+    same_domain = bool(now_domain) and now_domain == cand["domain"]
+    same_name = bool(org.get("name")) and norm_name(org["name"]) == norm_name(cand["company"])  # alias domains: getacme.com vs acme.com
+    if same_domain or same_name:
         return None
     return {"left_name": p.get("name") or " ".join(x for x in (p.get("first_name"), p.get("last_name")) if x) or cand.get("first_name", ""),
             "linkedin_url": p.get("linkedin_url"), "now_company": org.get("name") or cand.get("moved_to") or "", "now_title": p.get("title") or ""}
@@ -180,9 +190,10 @@ def arrivals(prev: list[dict], cur: list[dict]) -> list[dict]:
     return list(out.values())
 
 
-def arrival_detail(cand: dict, call, budget) -> dict | None:
+def arrival_detail(cand: dict, call, budget, leader_titles: list[str] | None = None) -> dict | None:
     """apollo.people.enrich by id for an arrival: full name, LinkedIn, and the start month of the current role at
-    that company. None when Apollo no longer places them there."""
+    that company (the history entry whose organization is the company, not a side role listed first). None when
+    Apollo no longer places them there, or when the title is not a leader title ("Fractional CTO")."""
     budget.add(CONFIRM_USD)
     data, usd = call(APOLLO_ENRICH, params={"id": cand["apollo_id"]}, method="POST")
     budget.spent -= CONFIRM_USD - usd
@@ -191,7 +202,14 @@ def arrival_detail(cand: dict, call, budget) -> dict | None:
     now_domain = companies.domain(org.get("primary_domain") or org.get("website_url"))
     if now_domain and now_domain != cand["domain"]:
         return None
-    job = next((j for j in p.get("employment_history") or [] if j.get("current") and not j.get("end_date")), {})
+    current = [j for j in p.get("employment_history") or [] if j.get("current") and not j.get("end_date")]
+    if any("organization_name" in j for j in current):
+        want = norm_name(cand.get("company"))
+        job = next((j for j in current if norm_name(j.get("organization_name")) == want), {})
+    else:
+        job = next(iter(current), {})
+    title = p.get("title") or job.get("title") or ""
+    if leader_titles and (not companies.title_matches(title, leader_titles) or companies.title_excluded(title)):
+        return None
     return {"name": p.get("name") or " ".join(x for x in (p.get("first_name"), p.get("last_name")) if x) or cand.get("first_name", ""),
-            "linkedin_url": p.get("linkedin_url"), "title": p.get("title") or job.get("title") or "",
-            "started": str(job.get("start_date") or "")[:7]}
+            "linkedin_url": p.get("linkedin_url"), "title": title, "started": str(job.get("start_date") or "")[:7]}
