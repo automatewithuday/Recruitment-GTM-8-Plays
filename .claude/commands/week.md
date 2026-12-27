@@ -1,5 +1,5 @@
 ---
-description: Run the week's plays. mon = plays 1 and 2 (before the post exists; play 3 runs monthly on its own), wed = 4 to 6 (the post is live), fri = 7 and 8 (the bench).
+description: Run the week's plays. mon = plays 1 and 2 (before the post exists; play 3 runs monthly on its own), wed = 4 to 6 (the post is live), fri = 8 (the bench goes out; play 7 refreshes it monthly).
 ---
 
 # The weekly routine
