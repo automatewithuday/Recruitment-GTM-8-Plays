@@ -11,7 +11,7 @@ from statistics import median
 from . import log
 
 DIRECTORY = Path("TOOLS.md")
-_ID = re.compile(r"`([a-z][a-z0-9_-]*(?:\.[a-z0-9_-]+){2,}(?::[a-z]+)?)`")  # `hirebase.jobs.search`, `treg.people.search:flash`; two dots at least, so `companies.jobs` in prose is not a tool
+_ID = re.compile(r"`([a-z][a-z0-9_-]*(?:\.[a-z][a-z0-9_-]*){2,}(?::[a-z]+)?)`")  # `hirebase.jobs.search`, `treg.people.search:flash`; two dots at least and every segment starts with a letter, so `companies.jobs` in prose and `plays.1.max_departure_days` are not tools
 
 
 def base(tool: str) -> str:

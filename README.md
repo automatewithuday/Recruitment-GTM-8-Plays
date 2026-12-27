@@ -57,7 +57,7 @@ estimate, asks before spending over $1, runs, and shows the rows.
 | 1 Empty seat | A leader of your function left a watched company this week | The senior leader still there, or the CEO under 50 people | Our own detector: weekly $0 Apollo snapshot of leaders at 1,000 growing ICP companies, diffed; each departure confirmed for $0.026 | about $0.30 (10 Dec, before the detector) | $2.74 |
 | 2 New boss | A leader of your function started in the last 2 months | The new leader | AI Ark people search on months in the current job (dates to the month), plus new leader ids between two weekly watch snapshots, confirmed for $0.026 | about $0.50 (10 Dec, before AI Ark) | $0.89 |
 | 3 Quiet hiring | Headcount up, zero posts | CEO or COO | icypeas growth list, hirebase jobs gate, PredictLeads confirms zero openings | about $0.75 (10 Dec, before the hirebase price change); monthly, ~180-company pool | $2.71 |
-| 4 Stale opening | Post live past 60 days | Department head | hirebase career-page index, free GET on the post | $0.35 (23 Dec, at the old 150-day ceiling) | $2.48 |
+| 4 Stale opening | Post live past 60 days | Department head | hirebase career-page index, free GET on the post | $0.10 for 2, 1 with a valid email (27 Dec, 90-day ceiling) | $2.48 |
 | 5 Missing recruiter | 4+ roles, nobody in talent | Founder | BlitzAPI companies by jobs, people search for recruiter titles, HarvestAPI job liveness | $0.36 for 1 pitchable company (27 Dec) | $5.15 |
 | 6 Real requirement | Post with full description | Hiring manager | hirebase, Sonnet names the core skill | about $0.10 for 2 (27 Dec) | $2.48 |
 | 7 Talent map | none, the bench | Candidates | treg people search (Flash route, exa), Sonnet scores | $0.097 per 100 profiles (27 Dec) | $0.20 |

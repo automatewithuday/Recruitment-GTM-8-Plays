@@ -48,13 +48,14 @@ def test_tools_summary_groups_and_flags_drift(tmp_path, monkeypatch):
     log.event("call", tool="treg.people.search:flash", usd=0.0, status=200, ms=900)
     log.event("error", tool="mystery.tool", error="422 nope", ms=300)
     d = tmp_path / "TOOLS.md"
-    d.write_text("| step | `hirebase.jobs.search` | `treg.people.search:flash` | `apollo.people.enrich` |")
+    d.write_text("| step | `hirebase.jobs.search` | `treg.people.search:flash` | `apollo.people.enrich` | `plays.1.max_departure_days` |")
     monkeypatch.setattr(tools, "DIRECTORY", d)
     out = tools.summary()
     assert "hirebase.jobs.search" in out and "$ 0.0875" in out
     assert "4,8" in out                       # both plays used people.search
     assert "not in" in out and "mystery.tool" in out
     assert "not called" in out and "apollo.people.enrich" in out
+    assert "plays.1" not in out                # a config key in a quirks cell is not a tool
     assert "mystery.tool" in tools.errors() and "422 nope" in tools.errors()
 
 
