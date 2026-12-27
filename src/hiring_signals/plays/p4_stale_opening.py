@@ -59,6 +59,9 @@ def qualifies(job: dict, cfg: dict, today: date) -> str | None:
         return "fresh"
     if cfg.get("require_description") and not (job.get("description") or "").strip():
         return "no_description"
+    pat = config.exclude_text(cfg)
+    if pat and pat.search(f"{job.get('job_title') or ''} {job.get('description') or ''}"):
+        return "cleared"  # the ICP's turn-down words (clearance, TS/SCI): 4 of 12 live rows on 2026-12-27
     inc = (hb.get("industries") or {}).get("include")
     if inc and not any(i in inc for i in cd.get("industries") or []):
         return "industry"

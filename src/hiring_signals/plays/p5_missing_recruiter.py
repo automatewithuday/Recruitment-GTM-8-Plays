@@ -64,11 +64,11 @@ def live_roles(linkedin_url: str, cfg: dict, call, budget) -> tuple[int, str | N
     budget.add(LIVE_ROWS * JOB_USD)
     data, usd = call(JOBS, body={"company_linkedin_url": linkedin_url, "job": job_filter(cfg), "max_results": LIVE_ROWS})
     budget.spent -= LIVE_ROWS * JOB_USD - usd
-    seen, live, evidence = set(), 0, None
+    seen, live, evidence, pat = set(), 0, None, config.exclude_text(cfg)
     for j in data.get("results") or []:
         title, url = (j.get("title") or "").strip().lower(), (j.get("url") or "").split("?")[0]
         m = re.search(r"(\d{6,})/?$", url)
-        if not title or title in seen or not m:
+        if not title or title in seen or not m or (pat and pat.search(title)):  # a cleared role is not one the agency fills
             continue
         seen.add(title)
         budget.add(JOB_USD)

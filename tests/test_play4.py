@@ -177,3 +177,12 @@ def test_post_gone_on_greenhouse_redirect(monkeypatch):
     assert companies.post_gone("https://apply.workable.com/acme/j/2") is True
     monkeypatch.setattr(companies.urllib.request, "urlopen", lambda req, timeout=10: Resp("https://jobs.lever.co/acme/3"))
     assert companies.post_gone("https://jobs.lever.co/acme/3") is False
+
+
+def test_cleared_posts_are_dropped_by_the_icp_regex():
+    cfg_x = {**CFG, "filters": {**CFG["filters"], "description": {"code": {"exclude_regex": r"clearance|TS/SCI|top secret|polygraph"}}}}
+    cleared = {**job("Prime", "prime.com", "2026-08-01"), "description": "Active TS/SCI clearance required."}
+    assert p4.qualifies(cleared, cfg_x, TODAY) == "cleared"
+    assert p4.qualifies(job("Acme", "acme.com", "2026-08-01"), cfg_x, TODAY) is None
+    no_regex = {**CFG, "filters": {k: v for k, v in CFG["filters"].items() if k != "description"}}
+    assert p4.qualifies(cleared, no_regex, TODAY) is None  # no regex in the ICP: nothing dropped

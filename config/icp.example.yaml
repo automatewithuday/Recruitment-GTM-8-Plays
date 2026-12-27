@@ -31,11 +31,13 @@ filters:   # provider vocab verified 2026-12-23
       industries:    { include: ["Tech, Software & IT Services"] }
       subindustries: { exclude: [Defense Manufacturing, Military, Homeland Security, Defense & Civil Protection, Aerospace Manufacturing] }
     icypeas:
-      industry: { include: [Software Development, IT Services and IT Consulting, Technology, Information and Internet, Computer Software, Internet],
+      industry: { include: [Software Development, IT Services and IT Consulting, "Technology, Information and Internet", Computer Software, Internet],   # quote a label with a comma: unquoted it splits in two (2026-12-27)
                   exclude: [Staffing and Recruiting, Human Resources Services] }
     blitzapi:   { industry: { include: [Software Development, IT Services and IT Consulting, "Technology, Information and Internet", Computer Software, Information Technology and Services, Internet],
                               exclude: [Staffing and Recruiting, Human Resources Services] } }   # company.industry: exact LinkedIn labels, 422 otherwise; verified live 2026-12-27
     aiark:      { industries: { any: { include: { mode: SMART, content: [software development, information technology] } } } }   # account.industries; values from ai-ark.com/static/industries.csv
+  description:  # words in a post or a job title that mean the agency turns the work down; the code applies it in plays 4, 5 and 6 (2026-12-27)
+    code:       { exclude_regex: "clearance|TS/SCI|top secret|polygraph" }
   seniority:    # who counts as a leader for the departure watch
     apollo:     { person_seniorities: [c_suite, vp, head] }                # owner, founder, c_suite, partner, vp, head, director, manager, senior, entry, intern
 

@@ -9,6 +9,7 @@ plays[n], opener = openers[n], and filters = the ICP's filters with plays[n] ove
 provider(cfg, name) is one provider's filters merged across dimensions, ready to spread into a call.
 """
 import json
+import re
 from copy import deepcopy
 from pathlib import Path
 
@@ -53,6 +54,13 @@ def provider(cfg: dict, name: str) -> dict:
     for dim in cfg["filters"].values():
         out.update(dim.get(name) or {})
     return out
+
+
+def exclude_text(cfg: dict) -> re.Pattern | None:
+    """The ICP's `filters.description.code.exclude_regex`: words in a post that mean the agency turns the work down
+    (cleared and defense work by default). Applied by the code, so it sits under the `code` provider."""
+    pat = provider(cfg, "code").get("exclude_regex")
+    return re.compile(pat, re.I) if pat else None
 
 
 def for_play(cfg: dict, n: int) -> dict:

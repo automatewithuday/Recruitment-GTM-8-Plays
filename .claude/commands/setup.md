@@ -34,11 +34,15 @@ from `config/icp.example.yaml` and `campaign.example.json`.
    (`"min,max"` strings). A key the code does not read is silently ignored, so copy the example's
    spelling exactly. Then per play: play 3 quiet hiring [50-300],
    play 5 missing recruiter [10-100], play 8 unposted role [50-500], under `plays:`.
-5. **Industries in**, and **industries out** [staffing, recruiting, HR services, defense].
-   hirebase uses `industries` ("Tech, Software & IT Services") plus `subindustries` (the
-   exclude list is where defense goes); icypeas uses LinkedIn industry names, AI Ark its own lower-case list (ai-ark.com/static/industries.csv);
-   BlitzAPI's `industry.include` is matched after the call. Verify an unfamiliar value with
-   `treg catalog get <id>` before writing it, and note the date in the `filters:` comment.
+5. **Industries in**, and **industries out** [staffing, recruiting, HR services, defense; ask about IT services
+   and consultancies too: they hire offshore and resell, and a per-play exclude under `plays:` keeps them out of
+   plays 3 and 8 while the rest of the ICP keeps them]. hirebase uses `industries` ("Tech, Software & IT Services")
+   plus `subindustries` (the exclude list is where defense goes); icypeas uses LinkedIn industry names (quote any
+   label with a comma, or the yaml splits it in two), AI Ark its own lower-case list (ai-ark.com/static/industries.csv);
+   BlitzAPI's `industry.include` takes exact LinkedIn labels server-side. Then **words in a post that mean turn
+   down** [clearance, TS/SCI, top secret, polygraph]: `filters.description.code.exclude_regex`, applied to titles and
+   descriptions in plays 4, 5 and 6. Verify an unfamiliar value with `treg catalog get <id>` before writing it, and
+   note the date in the `filters:` comment.
 6. **Who buys**: the titles that own the hire, best first [the function block's `contact_titles`].
 7. **Roles you fill** (`job_titles`) and the talent-map role (`talent_role`), its location and
    three keywords.

@@ -132,7 +132,8 @@ def growth_list(cfg: dict, call, budget, size: int = 100, skip=frozenset()) -> l
     for c in data.get("leads") or []:
         d = domain(c.get("website"))
         growth = growth_of(c, cfg.get("growth_months", 6))
-        if not d or is_ats(d) or d in skip or growth is None:
+        ceiling = cfg.get("growth_max_pct")
+        if not d or is_ats(d) or d in skip or growth is None or (ceiling and growth > ceiling):  # 700% in six months is an acquisition, not referral hiring
             continue
         out.append({"company": c.get("name"), "domain": d, "size": str(c.get("numberOfEmployees") or ""),
                     "industries": c.get("industry") or "", "linkedin_url": c.get("url"), "growth": growth})

@@ -665,3 +665,23 @@ def test_play8_check_prints_whole_growth_and_unknown_tier_is_five(tmp_path, monk
     src.write_text("tier,full_name,current_title,company,location,linkedin_url,stack_years,fit_reasoning\nMaybe,Ann,Architect,X,Pune,https://linkedin.com/in/ann,10,fits\n")
     runner.import_shortlist(str(src), "GRC", str(tmp_path / "b.csv"))
     assert list(csv.DictReader((tmp_path / "b.csv").open()))[0]["score"] == "5"
+
+
+def test_growth_ceiling_drops_acquisitions():
+    leads = [{"name": "Saiera", "website": "saiera.com", "numberOfEmployees": 100, "industry": "IT", "url": None, "employeeGrowth": [{"timespan": "SIX_MONTHS", "percentage": 700}]},
+             {"name": "Steady", "website": "steady.com", "numberOfEmployees": 100, "industry": "IT", "url": None, "employeeGrowth": [{"timespan": "SIX_MONTHS", "percentage": 40}]}]
+    call = lambda tool, params=None, body=None, headers=None: ({"leads": leads}, 0.001)
+    assert [c["domain"] for c in companies.growth_list({**cfg(3), "growth_max_pct": 100}, call, Budget(1))] == ["steady.com"]
+    assert len(companies.growth_list({**cfg(3), "growth_max_pct": None}, call, Budget(1))) == 2  # no ceiling configured
+
+
+def test_play5_cleared_titles_do_not_count_as_live():
+    cfg_x = {**cfg(5), "filters": {**cfg(5)["filters"], "description": {"code": {"exclude_regex": r"clearance|TS/SCI|cleared"}}}}
+
+    def call(tool, params=None, body=None, headers=None):
+        if tool == p5.JOBS:
+            return {"results": [{"title": "Cleared Software Engineer (TS/SCI)", "url": "https://www.linkedin.com/jobs/view/a-900000001"},
+                                {"title": "Backend Engineer", "url": "https://www.linkedin.com/jobs/view/b-900000002"}]}, 0.002
+        return {"element": {"jobState": "LISTED"}}, 0.001
+    live, _ = p5.live_roles("https://www.linkedin.com/company/x", cfg_x, call, Budget(1))
+    assert live == 1
