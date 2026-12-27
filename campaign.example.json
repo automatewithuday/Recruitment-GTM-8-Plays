@@ -111,7 +111,7 @@
       "require_description": true
     },
     "7": {
-      "limit": 200,
+      "limit": 100,
       "shortlist": 20
     },
     "8": {
