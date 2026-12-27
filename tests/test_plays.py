@@ -71,6 +71,9 @@ def fake(tool, params=None, body=None, headers=None):
                            "employeeGrowth": [{"timespan": "SIX_MONTHS", "percentage": 38}]},
                           {"name": "Poster", "website": "poster.com", "numberOfEmployees": 90, "industry": "IT", "employeeGrowth": [{"timespan": "SIX_MONTHS", "percentage": 20}]}]}, 0.0008
     if tool == "treg.companies.jobs":
+        cap = (headers or {}).get("X-Treg-Route-Max-Cost")
+        if cap is not None:  # treg refuses the call (402 route_max_cost) when the cheapest route, hirebase at $0.00175 a row, exceeds the cap
+            assert body["limit"] * 0.00175 <= cap, f"limit {body['limit']} cannot fit under ${cap}"
         if body["domain"] == "poster.com":
             return {"output": {"jobs": [{"job_title": "Backend Engineer", "date_posted": "2026-11-01"}] * 5}}, 0.0075
         return {"output": {"jobs": []}}, 0.0

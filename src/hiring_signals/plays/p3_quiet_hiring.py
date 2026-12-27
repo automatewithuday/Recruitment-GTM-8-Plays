@@ -11,7 +11,7 @@ from .. import companies, config
 
 NAME = "quiet hiring"
 HELP = "companies that grew headcount with no job posts; pitch the CEO or COO"
-CHEAP_JOBS = 0.005   # hirebase only
+CHEAP_JOBS = 0.005   # hirebase bills $0.00175 a row (2026-12-27): limit 1 fits, limit 3 ($0.00525) made treg refuse every call with 402 route_max_cost
 CONFIRM = 0.04       # one PredictLeads call
 
 
@@ -25,7 +25,7 @@ def describe(cfg: dict) -> str:
 
 def _no_jobs_cheap(domain: str, call, budget) -> bool:
     budget.add(CHEAP_JOBS)
-    data, usd = call("treg.companies.jobs", body={"domain": domain, "limit": 3},
+    data, usd = call("treg.companies.jobs", body={"domain": domain, "limit": 1},
                      headers={"X-Treg-Route-Max-Cost": CHEAP_JOBS, "X-Treg-Route-Exclude": "predictleads"})
     budget.spent -= CHEAP_JOBS - usd
     return not (data.get("output") or {}).get("jobs")
@@ -60,9 +60,7 @@ def find(cfg: dict, call, budget, today: date) -> list[dict]:
             continue
         if not _no_jobs_cheap(c["domain"], call, budget) or not _no_jobs_confirmed(c["domain"], call, budget):
             continue
-        g = c.get("growth")
-        growth = str(g[-1].get("value") if isinstance(g, list) and g and isinstance(g[-1], dict) else g or cfg["growth_pct"]) + "+"
-        out.append(_target(c, growth.rstrip("+") if growth != "+" else str(cfg["growth_pct"]), cfg))
+        out.append(_target(c, str(c.get("growth") or cfg["growth_pct"]), cfg))
     return out
 
 
