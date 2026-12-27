@@ -182,11 +182,32 @@ def test_import_shortlist_then_candidates_ready(tmp_path, monkeypatch):
 
 def test_play7_candidates_csv(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(p7.llm, "score", lambda people, c: [{"score": 9 if "Alice" in p["name"] else 2, "reason": "r", "years_in_role": "2"} for p in people])
-    rows = runner.run(p7, cfg(7), Budget(2), fake, TODAY)  # below the $4 worst case: reservation must shrink, not refuse
+    monkeypatch.setattr(p7.llm, "score", lambda people, c: [{"score": 9 if "Alice" in p["name"] else 2, "reason": "r", "years_in_role": "5"} for p in people])
+    headers = []
+
+    def spy(tool, params=None, body=None, headers=None):
+        headers_seen.append(headers or {})
+        return fake(tool, params, body)
+
+    headers_seen = headers
+
+    Path("runs/example-us-p7").mkdir(parents=True)
+    Path("runs/example-us-p7/candidates.csv").write_text("name,title,company,location,linkedin_url,role,years_in_role,score,reason,agreed\n"
+                                                         "Imp Orted,GRC Architect,REDE,Pune,https://linkedin.com/in/imp,ServiceNow GRC Architect,12,Good Fit,fits,\n")
+    rows = runner.run(p7, cfg(7), Budget(2), spy, TODAY)  # below the $4 worst case: reservation must shrink, not refuse
     assert rows[0]["name"] == "Alice A" and rows[0]["score"] == 9
-    text = Path("runs/example-us-p7/candidates.csv").read_text()
-    assert text.startswith("name,title,company") and "agreed" in text.splitlines()[0]
+    assert rows[0]["years_in_role"] == "2.2"  # title_since 2024-10-01 at 2026-12-10 beats Sonnet's "5"
+    assert rows[1]["years_in_role"] == "5"  # no title_since: Sonnet's estimate stands
+    assert "X-Treg-Route-Strict-Filters" not in headers[0]  # strict + free-text q is a 422 at treg
+    lines = Path("runs/example-us-p7/candidates.csv").read_text().splitlines()
+    assert lines[0].startswith("name,title,company") and lines[0].endswith(",agreed")
+    assert [ln.split(",")[0] for ln in lines[1:]] == ["Imp Orted", "Alice A", "Bob B"]  # the imported row survives, the shortlist appends
+    # the agency marks Alice; next Friday's refresh finds the same people: the mark stays, nobody is listed twice
+    Path("runs/example-us-p7/candidates.csv").write_text("\n".join(lines).replace("9,r,\n", "9,r,yes\n") + "\n")
+    assert runner.run(p7, cfg(7), Budget(2), spy, date(2026, 12, 17)) == []
+    lines = Path("runs/example-us-p7/candidates.csv").read_text().splitlines()
+    assert len(lines) == 4 and lines[2].endswith(",yes")
+    assert runner.candidates_ready({"candidates_file": "runs/example-us-p7/candidates.csv"}, "backend engineer") == 1
 
 
 def test_play8_skips_pitched_in_find(tmp_path, monkeypatch):

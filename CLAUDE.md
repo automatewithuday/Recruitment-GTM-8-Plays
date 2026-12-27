@@ -33,7 +33,7 @@ uv run hiring-signals play3 campaign.json --budget 2 --max 10           # quiet 
 uv run hiring-signals play4 campaign.json --budget 1 --max 5            # stale opening
 uv run hiring-signals play5 campaign.json --budget 1 --max 5            # missing recruiter
 uv run hiring-signals play6 campaign.json --budget 1 --max 5            # real requirement
-uv run hiring-signals play7 campaign.json --budget 2                    # talent map (candidates.csv)
+uv run hiring-signals play7 campaign.json --budget 1                    # talent map: 100 profiles, about $0.10, appends to candidates.csv
 uv run hiring-signals play8 campaign.json --budget 1 --max 5            # unposted role
 uv run hiring-signals week mon|wed|fri campaign.json --budget 3         # 1-2 · 4-6 · 7-8 (play 3 monthly)
 uv run hiring-signals routes campaign.json --budget 3 --companies FILE  # Pro vs Flash+verify on the same domains
@@ -45,7 +45,8 @@ spends nothing), `--yes` (skip the confirmation), `--max N` (companies to pitch)
 `--companies FILE` (your own list: one domain per line or a CSV with a `domain` column; the
 play checks its signal on each instead of discovering companies).
 
-Results: `runs/<slug>-p<N>-<date>/plays.csv` (play 7: `runs/<slug>-p7/candidates.csv`). A rerun
+Results: `runs/<slug>-p<N>-<date>/plays.csv` (play 7: `runs/<slug>-p7/candidates.csv`, the bench: a run
+appends its shortlist and never rewrites a row already there, `agreed` included). A rerun
 the same day is free: every stage is cached in that folder. A new day discovers again. Domains
 already in any `runs/*/plays.csv` or in `runs/suppression.csv` are never pitched twice.
 

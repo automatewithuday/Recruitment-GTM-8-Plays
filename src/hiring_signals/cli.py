@@ -26,13 +26,16 @@ def run_one(n: int, a, cfg_all: dict, call=treg.call, today: date | None = None)
     cfg = config.for_play(cfg_all, n)
     if a.max:
         cfg["max_companies"] = a.max
+        cfg["limit"] = a.max  # play 7: profiles to pull
     play = plays.get(n)
     companies = runner.read_companies(a.companies) if a.companies else None
     if a.companies:
         cfg["list_name"] = Path(a.companies).stem  # own-list runs get their own dated folder
-    est = _estimate(play, cfg)
-    print(f"play {n} · {play.NAME} · {cfg['slug']} · {cfg['function']} · up to {cfg['max_companies']} companies"
-          f"{' from ' + a.companies if a.companies else ''} · worst case ${est:.2f}")
+    if hasattr(play, "run"):  # play 7 finds nobody to email: no contact ladder in its worst case
+        est, scope = play.estimate(cfg), f"up to {cfg['limit']} profiles, shortlist {cfg['shortlist']}"
+    else:
+        est, scope = _estimate(play, cfg), f"up to {cfg['max_companies']} companies{' from ' + a.companies if a.companies else ''}"
+    print(f"play {n} · {play.NAME} · {cfg['slug']} · {cfg['function']} · {scope} · worst case ${est:.2f}")
     if a.budget <= 0:
         print("dry run ·", play.describe(cfg) if hasattr(play, "describe") else "no spend")
         return 0

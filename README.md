@@ -60,7 +60,7 @@ estimate, asks before spending over $1, runs, and shows the rows.
 | 4 Stale opening | Post live past 60 days | Department head | hirebase career-page index | about $0.35 |
 | 5 Missing recruiter | 4+ roles, nobody in talent | Founder | BlitzAPI companies by jobs, people search for recruiter titles | about $0.25 |
 | 6 Real requirement | Post with full description | Hiring manager | hirebase, Sonnet names the core skill | about $0.25 |
-| 7 Talent map | none, the bench | Candidates | treg people search (Flash route), Sonnet scores | $0.03 to $4 per map |
+| 7 Talent map | none, the bench | Candidates | treg people search (Flash route, exa), Sonnet scores | about $0.10 per 100 profiles |
 | 8 Unposted role | Growing, no post for your candidate's role | Team lead | icypeas growth list, jobs search | about $0.30 |
 
 Costs are what the live tests spent on 10 Dec 2026 (play 4: 23 Dec 2026). Every treg call carries a price ceiling
@@ -95,8 +95,8 @@ Read the flags before anything goes out: `off_domain` means the email found sits
 company's domain; `invalid` failed verification; `no_contact` and `no_email` are misses;
 `budget` means the run stopped at the cap.
 
-Play 7 writes `candidates.csv` with an empty `agreed` column. Fill it in after you speak to
-each person. Only agreed rows count toward "I have N profiles ready this week"; zero agreed
+Play 7 appends its shortlist to `candidates.csv` with an empty `agreed` column; rows already
+there are never rewritten. Fill `agreed` in after you speak to each person. Only agreed rows count toward "I have N profiles ready this week"; zero agreed
 rows change the offer line to "a shortlist within a week". The email never claims more.
 
 ## Weekly routine

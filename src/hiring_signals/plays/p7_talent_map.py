@@ -4,6 +4,10 @@ treg.people.search with the function's talent query, location and keywords, then
 Sonnet scores each profile 1 to 10 on time in role and listed skills. The top
 `shortlist` land in candidates.csv with an empty `agreed` column the agency fills
 in by hand after speaking to each person. Only agreed rows ever reach an email.
+
+candidates.csv is the bench, not a run log: a run appends this week's shortlist and
+never touches a row already there (its `agreed` mark included), so imported shortlists
+and last month's agreed people survive the Friday refresh.
 """
 import csv
 import re
@@ -14,7 +18,7 @@ from ..cache import RunDir
 
 NAME = "talent map"
 HELP = "pull and score candidates for one role and place; fills candidates.csv"
-ROW_CAP = 0.02
+ROW_CAP = 0.002  # exa (Flash's pick for a free-text q): $0.007 a call plus $0.001 a row past 10, so 100 rows settle at $0.097 (ledger 2026-12-27)
 PAGE = 100
 COLUMNS = ["name", "title", "company", "location", "linkedin_url", "role", "years_in_role", "score", "reason", "agreed"]
 
@@ -38,37 +42,60 @@ def _person(p: dict) -> dict:
     return row
 
 
+def years_since(since: str, today: date) -> str:
+    """'2024-09-01' -> '2.3' at 2026-12-27; '' when the provider gave no date."""
+    m = re.match(r"(\d{4})-(\d{2})(?:-(\d{2}))?", since or "")
+    if not m:
+        return ""
+    d = date(int(m.group(1)), int(m.group(2)), int(m.group(3) or 1))
+    return f"{max((today - d).days, 0) / 365.25:.1f}"
+
+
+def read_bench(path) -> list[dict]:
+    if not path.exists():
+        return []
+    with path.open() as f:
+        return list(csv.DictReader(f))
+
+
 def run(cfg: dict, budget, call, today: date) -> list[dict]:
     run_dir = RunDir(f"{cfg['slug']}-p7")
-    people = run_dir.read("people")
+    bench_path = run_dir.path / "candidates.csv"
+    bench = read_bench(bench_path)
+    known = {(r.get("linkedin_url") or "").strip().lower() for r in bench} - {""}
+    people = run_dir.read(f"people-{today:%Y-%m-%d}")  # dated: the Friday refresh pulls again, a rerun the same day is free
     if people is None:
         people, cursor, want = [], None, cfg["limit"]
-        while want > 0:  # exa, the one provider with structured rows, takes at most 100 rows a call
+        while want > 0:  # exa does not page, so one run brings at most PAGE new profiles; the loop is for a provider that does
             page = min(want, PAGE)
             cap = min(page * ROW_CAP, budget.cap - budget.spent)  # reserve what is left, treg caps the call to it
             budget.add(cap)
             body = {"q": f"{cfg['talent_query']} in {cfg['talent_location']}", "location": cfg["talent_location"],
                     "keywords": cfg["talent_keywords"], "limit": page, **({"cursor": cursor} if cursor else {})}
             # Flash: cheaper providers first, no contact check. Nobody is emailed from this list; Sonnet scores it
-            # and the agency speaks to each person. Strict filters drop rows from another state or country.
-            data, usd = call("treg.people.search:flash", body=body, headers={"X-Treg-Route-Max-Cost": cap, "X-Treg-Route-Strict-Filters": 1})
+            # and the agency speaks to each person. No X-Treg-Route-Strict-Filters: with a free-text q no provider
+            # can apply location and keywords as filters, so the header is a 422 (2026-12-27). exa reads them from q
+            # and returns each row's location; the score prompt marks a profile outside the place down to 1.
+            data, usd = call("treg.people.search:flash", body=body, headers={"X-Treg-Route-Max-Cost": cap})
             budget.spent -= cap - usd
             out = data.get("output") or {}
             got = [_person(p) for p in out.get("people") or []]
-            people += [p for p in got if p["name"]]
+            people += [p for p in got if p["name"] and p["linkedin_url"].strip().lower() not in known]
             cursor, want = out.get("next_cursor"), want - page
             if not got or not cursor:
                 break
-        run_dir.write("people", people)
-    scored = run_dir.read("scored")
+        run_dir.write(f"people-{today:%Y-%m-%d}", people)
+    scored = run_dir.read(f"scored-{today:%Y-%m-%d}")
     if scored is None:
         scores = llm.score(people, cfg)
         scored = [{**p, "role": cfg["talent_role"], **s, "agreed": ""} for p, s in zip(people, scores)]
+        for r in scored:
+            r["years_in_role"] = years_since(r.get("title_since"), today) or r["years_in_role"]  # the provider's date beats Sonnet's guess
         scored.sort(key=lambda r: -(r.get("score") or 0))
-        run_dir.write("scored", scored)
-    top = scored[: cfg["shortlist"]]
-    with (run_dir.path / "candidates.csv").open("w", newline="") as f:
+        run_dir.write(f"scored-{today:%Y-%m-%d}", scored)
+    top = [r for r in scored if r["linkedin_url"].strip().lower() not in known][: cfg["shortlist"]]
+    with bench_path.open("w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=COLUMNS, extrasaction="ignore")
         w.writeheader()
-        w.writerows(top)
+        w.writerows(bench + top)
     return top

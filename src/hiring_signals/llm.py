@@ -49,7 +49,7 @@ def skills(descriptions: list[str], fn=ask) -> list[str]:
 
 
 def score(people: list[dict], cfg: dict, fn=ask) -> list[dict]:
-    items = [{**p, "role": cfg["talent_role"], "keywords": cfg["talent_keywords"]} for p in people]
+    items = [{**p, "role": cfg["talent_role"], "keywords": cfg["talent_keywords"], "place": cfg["talent_location"]} for p in people]
     out = []
     for o in _batched(items, "score.md", fn):
         try:
