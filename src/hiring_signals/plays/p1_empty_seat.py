@@ -18,6 +18,7 @@ from ..treg import TregError
 NAME = "empty seat"
 HELP = "a leader of your function just left a watched company; pitch the company they left"
 CANDIDATES_PER_TARGET = 3  # confirms bought per target kept, for the worst case
+OWN_USD = 0.04 + companies.HEADCOUNT_CAP  # own list: one PredictLeads leaves call and a headcount lookup per domain
 
 
 def estimate(cfg: dict) -> float:
@@ -93,5 +94,6 @@ def check(domain: str, cfg: dict, call, budget, today: date) -> dict | None:
         titles, size = _ladder(domain, cfg, call, budget)
         return {"company": domain, "domain": domain, "size": size, "industries": "",
                 "signal": a.get("headline") or f"{title} left", "signal_date": (a.get("effective_date") or a.get("found_at") or "")[:10],
-                "evidence_url": None, "role": title, "left_title": title, "contact_titles": titles}
+                "evidence_url": None, "role": title, "left_title": title, "contact_titles": titles,
+                "flags": ["unconfirmed"]}  # PredictLeads dates by year and nobody checked the person's employer today
     return None

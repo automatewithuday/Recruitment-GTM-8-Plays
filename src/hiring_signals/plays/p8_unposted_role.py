@@ -12,6 +12,7 @@ from ..treg import TregError
 NAME = "unposted role"
 HELP = "growing companies with no posting for your candidate's role; pitch the team lead"
 SCREEN_PER_TARGET = 4  # growth companies checked per target wanted: 3 of 3 passed on 2026-12-27, so 4 is generous
+OWN_USD = 0.0098 + companies.POSTING_CAP  # own list: workforce history and the posting check per domain
 
 
 def estimate(cfg: dict) -> float:

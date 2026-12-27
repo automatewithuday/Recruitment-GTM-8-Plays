@@ -11,6 +11,7 @@ from .. import llm, log
 from . import p4_stale_opening as p4
 
 NAME = "real requirement"
+OWN_USD = p4.OWN_USD
 HELP = "live posts with full descriptions; the opener names the skill the role depends on"
 
 

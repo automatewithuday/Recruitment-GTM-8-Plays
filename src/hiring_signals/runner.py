@@ -168,8 +168,8 @@ def run(play, cfg: dict, budget, call, today: date | None = None, companies: lis
                 row.update(spine.email(t["domain"], row, call, budget))
                 if not row.get("email"):
                     row["flags"].append("no_email")
-                elif row.get("email_verified") in ("off_domain", "invalid"):
-                    row["flags"].append(row["email_verified"])
+                elif row.get("email_verified") != "valid":  # catch_all, unknown, provider, blank: read before use
+                    row["flags"].append(row.get("email_verified") or "unverified")
                 elif cfg.get("phones_on_best") and row.get("email_verified") == "valid":
                     row.update(spine.phone(t["domain"], row, call, budget))
         except TregError as e:

@@ -26,6 +26,7 @@ ROW_USD = 0.001
 JOB_USD = 0.001
 PAGE = 50
 LIVE_ROWS = 20
+OWN_USD = companies.JOBS_CAP + 2 * spine.PERSON_CAP  # own list: the jobs lookup and the two recruiter-title searches per domain
 
 
 def estimate(cfg: dict) -> float:

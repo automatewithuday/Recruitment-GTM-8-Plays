@@ -21,6 +21,8 @@ HELP = "a VP or head of your function who started recently; they are the contact
 TOOL = "aiark.people.search"
 ROW_USD = 0.001825   # 0.5 AI Ark credit a returned row; an empty page is free
 PAGE = 50            # SMART title matching is loose; our title match keeps the real leaders, so over-fetch cheaply
+LADDER = False       # the new leader is the contact: no people search, so no ladder in the worst case
+OWN_USD = 5 * ROW_USD  # own list: one 5-row AI Ark page per domain
 
 
 def _months(cfg: dict) -> int:

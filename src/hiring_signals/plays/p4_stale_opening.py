@@ -20,6 +20,7 @@ PAGE = 50  # rows per call; the whole price dial. 50 rows gave 8 companies in th
 PAGES = 2  # second page only when the first did not fill max_companies
 ROW_USD = 0.00175  # ledger 2026-12-27 (play 3 fix): hirebase is 1 credit a row, $0.00175; was $0.00396 on 2026-12-23
 OWN_ROWS = 5  # own list: oldest few postings at one domain
+OWN_USD = OWN_ROWS * ROW_USD  # per own-list domain
 GONE = companies.post_gone  # free liveness check on the post itself; tests swap it out
 
 

@@ -16,6 +16,7 @@ NAME = "quiet hiring"
 HELP = "companies that grew headcount with no job posts; pitch the CEO or COO"
 CHEAP_JOBS = 0.005   # hirebase bills $0.00175 a row (2026-12-27): limit 1 fits, limit 3 ($0.00525) made treg refuse every call with 402 route_max_cost
 CONFIRM = 0.04       # one PredictLeads call
+OWN_USD = 0.0098 + CHEAP_JOBS + CONFIRM  # own list: workforce history, the jobs gate and the confirm per domain
 
 
 def estimate(cfg: dict) -> float:

@@ -80,3 +80,31 @@ def test_anonymised_redacts_company_and_name():
          "reason": "Ann Example has run Go services at Teleport since 2024"}
     out = runner.anonymised(r)
     assert "Teleport" not in out and "Ann" not in out and out.startswith("2.3y · Senior Backend Engineer")
+
+
+def test_estimate_play2_has_no_ladder():
+    from hiring_signals import spine
+    from hiring_signals.plays import p2_new_boss as p2, p5_missing_recruiter as p5
+    c = cfg(2)
+    per = 2 * spine.EMAIL_CAP + (spine.PHONE_CAP if c.get("phones_on_best") else 0)
+    assert abs(cli._estimate(p2, c, None) - (p2.estimate(c) + c["max_companies"] * per)) < 1e-9
+    c5 = cfg(5)
+    per5 = spine.PERSON_CAP * len(c5["executive_titles"]) + 2 * spine.EMAIL_CAP + (spine.PHONE_CAP if c5.get("phones_on_best") else 0)
+    assert abs(cli._estimate(p5, c5, None) - (p5.estimate(c5) + c5["max_companies"] * per5)) < 1e-9
+
+
+def test_estimate_own_list_scales_with_domains():
+    from hiring_signals.plays import p3_quiet_hiring as p3
+    assert cli._estimate(p3, cfg(3), 100) > cli._estimate(p3, cfg(3), None) + 100 * 0.04
+
+
+def test_catch_all_email_is_flagged(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+
+    def call(tool, params=None, body=None, headers=None):
+        if tool.split(":")[0] == "treg.people.email.find":
+            return {"output": {"email": "x@d.com"}, "_treg": {"verification": {"verdict": "catch_all"}}}, 0.004
+        return fake(tool, params, body, headers)
+    t = {"company": "D", "domain": "d.com", "size": "", "industries": "", "signal": "s", "signal_date": "", "evidence_url": None, "role": "x"}
+    rows = runner.run(_play([t]), cfg(4), Budget(1), call, TODAY)
+    assert rows[0]["email_verified"] == "catch_all" and "catch_all" in rows[0]["flags"] and not rows[0].get("phone")

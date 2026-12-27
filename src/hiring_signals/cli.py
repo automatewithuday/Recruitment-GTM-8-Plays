@@ -17,10 +17,19 @@ from . import check, companies, config, env, log, plays, routes, runner, spine, 
 from .budget import Budget, BudgetExceeded
 
 
-def _estimate(play, cfg: dict) -> float:
-    titles = len(cfg["contact_titles"]) + len(cfg.get("executive_titles", []))  # the runner falls back down both ladders
-    per = spine.PERSON_CAP * titles + spine.EMAIL_CAP + (spine.PHONE_CAP if cfg.get("phones_on_best") else 0)
-    return play.estimate(cfg) + cfg["max_companies"] * per
+def _estimate(play, cfg: dict, domains: int | None = None) -> float:
+    """Worst case: discovery (or every own-list domain at the play's OWN_USD) plus the contact ladder the play actually
+    runs (none when the play supplies the contact, executives only when FALLBACK is off), two email finds (the
+    off-domain retry) and the phone when configured."""
+    if not getattr(play, "LADDER", True):
+        titles = 0
+    elif not getattr(play, "FALLBACK", True):
+        titles = len(cfg.get("executive_titles", []))
+    else:
+        titles = len(cfg["contact_titles"]) + len(cfg.get("executive_titles", []))
+    per = spine.PERSON_CAP * titles + 2 * spine.EMAIL_CAP + (spine.PHONE_CAP if cfg.get("phones_on_best") else 0)
+    discovery = domains * play.OWN_USD if domains else play.estimate(cfg)
+    return discovery + cfg["max_companies"] * per
 
 
 def run_one(n: int, a, cfg_all: dict, call=treg.call, today: date | None = None) -> int:
@@ -36,7 +45,7 @@ def run_one(n: int, a, cfg_all: dict, call=treg.call, today: date | None = None)
     if hasattr(play, "run"):  # play 7 finds nobody to email: no contact ladder in its worst case
         est, scope = play.estimate(cfg), f"up to {cfg['limit']} profiles, shortlist {cfg['shortlist']}"
     else:
-        est, scope = _estimate(play, cfg), f"up to {cfg['max_companies']} companies{' from ' + a.companies if a.companies else ''}"
+        est, scope = _estimate(play, cfg, len(companies) if companies else None), f"up to {cfg['max_companies']} companies{' from ' + a.companies if a.companies else ''}"
     print(f"play {n} · {play.NAME} · {cfg['slug']} · {cfg['function']} · {scope} · worst case ${est:.2f}")
     if a.budget <= 0:
         print("dry run ·", play.describe(cfg) if hasattr(play, "describe") else "no spend")
