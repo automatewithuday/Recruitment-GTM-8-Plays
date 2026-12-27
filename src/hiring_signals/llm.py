@@ -26,8 +26,9 @@ def extract_json(text: str):
     return json.loads(m.group(0)) if m else {}
 
 
-def _batched(items: list, prompt_file: str, fn=ask, workers: int = 4) -> list[dict]:
+def _batched(items: list, prompt_file: str, fn=None, workers: int = 4) -> list[dict]:
     """Run prompt_file over items in batches; returns one dict per item ({} on failure)."""
+    fn = fn or ask  # resolved at call time so a test can swap `ask`
     head = (PROMPTS / prompt_file).read_text()
     batches = [items[i:i + BATCH] for i in range(0, len(items), BATCH)]
 
@@ -47,11 +48,13 @@ def _batched(items: list, prompt_file: str, fn=ask, workers: int = 4) -> list[di
     return res
 
 
-def skills(descriptions: list[str], fn=ask) -> list[str]:
-    return [str(o.get("skill") or "") for o in _batched([{"description": d[:4000]} for d in descriptions], "skill.md", fn)]
+def skills(descriptions: list[str], roles: list[str] | None = None, fn=None) -> list[str]:
+    """One skill per description; `roles` are the posted titles Sonnet must not restate. '' when Sonnet failed."""
+    roles = roles or [""] * len(descriptions)
+    return [str(o.get("skill") or "") for o in _batched([{"role": r, "description": d[:6000]} for d, r in zip(descriptions, roles)], "skill.md", fn)]
 
 
-def score(people: list[dict], cfg: dict, fn=ask) -> list[dict]:
+def score(people: list[dict], cfg: dict, fn=None) -> list[dict]:
     items = [{**p, "role": cfg["talent_role"], "keywords": cfg["talent_keywords"], "place": cfg["talent_location"]} for p in people]
     out = []
     for o in _batched(items, "score.md", fn):

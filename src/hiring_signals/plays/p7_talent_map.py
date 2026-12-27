@@ -11,6 +11,7 @@ and last month's agreed people survive the Friday refresh.
 """
 import csv
 import re
+import sys
 from datetime import date
 
 from .. import llm
@@ -52,10 +53,17 @@ def years_since(since: str, today: date) -> str:
 
 
 def read_bench(path) -> list[dict]:
+    """The agency's bench as saved, Excel's BOM included. A file whose columns changed (semicolons, a renamed header)
+    stops the run: rewriting it would blank every row."""
     if not path.exists():
         return []
-    with path.open() as f:
-        return list(csv.DictReader(f))
+    with path.open(encoding="utf-8-sig", newline="") as f:
+        r = csv.DictReader(f)
+        rows = list(r)
+        missing = set(COLUMNS) - set(r.fieldnames or [])
+    if missing:
+        raise SystemExit(f"{path}: columns {sorted(missing)} missing; save it as comma-separated CSV with the original headers")
+    return rows
 
 
 def run(cfg: dict, budget, call, today: date) -> list[dict]:
@@ -88,12 +96,17 @@ def run(cfg: dict, budget, call, today: date) -> list[dict]:
     scored = run_dir.read(f"scored-{today:%Y-%m-%d}")
     if scored is None:
         scores = llm.score(people, cfg)
+        failed = sum(1 for s in scores if not s["score"] and not s["reason"])  # a batch Sonnet never answered
         scored = [{**p, "role": cfg["talent_role"], **s, "agreed": ""} for p, s in zip(people, scores)]
         for r in scored:
             r["years_in_role"] = years_since(r.get("title_since"), today) or r["years_in_role"]  # the provider's date beats Sonnet's guess
         scored.sort(key=lambda r: -(r.get("score") or 0))
-        run_dir.write(f"scored-{today:%Y-%m-%d}", scored)
-    top = [r for r in scored if r["linkedin_url"].strip().lower() not in known][: cfg["shortlist"]]
+        if failed:
+            print(f"play 7: {failed} of {len(scored)} profiles not scored (claude -p failed); they are left out and scored again on a rerun", file=sys.stderr)
+        else:
+            run_dir.write(f"scored-{today:%Y-%m-%d}", scored)
+    # the shortlist is the top N of this pull; people already on the bench are left out of it, never replaced by the next N
+    top = [r for r in scored[: cfg["shortlist"]] if r["linkedin_url"].strip().lower() not in known and r.get("score")]
     with bench_path.open("w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=COLUMNS, extrasaction="ignore")
         w.writeheader()

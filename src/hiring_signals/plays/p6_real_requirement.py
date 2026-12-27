@@ -4,9 +4,10 @@ Same finder as play 4 but newest first, any age inside max_stale_days, descripti
 (hirebase rows carry it at no extra cost). Sonnet names the one skill the hire depends on; the opener
 names it. Candidates come from the talent map, never invented.
 """
+import sys
 from datetime import date
 
-from .. import llm
+from .. import llm, log
 from . import p4_stale_opening as p4
 
 NAME = "real requirement"
@@ -26,12 +27,19 @@ def _cfg(cfg: dict) -> dict:
 
 
 def _with_skill(targets: list[dict], cfg: dict) -> list[dict]:
-    skills = llm.skills([t.get("description") or t.get("role") or "" for t in targets])
+    """Sonnet names the skill; a target it could not read is dropped (a title standing in for the skill is a false opener)."""
+    skills = llm.skills([t.get("description") or t.get("role") or "" for t in targets], roles=[t.get("role") or "" for t in targets])
+    out = []
     for t, s in zip(targets, skills):
-        t["skill"] = s or t["role"]
-        t["signal"] = f"{t['role']} post, core skill: {t['skill']}"
         t.pop("description", None)
-    return targets
+        if not s:
+            log.event("row_error", domain=t.get("domain"), error="no_skill")
+            print(f"{t.get('domain')}: Sonnet named no skill; dropped", file=sys.stderr)
+            continue
+        t["skill"] = s
+        t["signal"] = f"{t['role']} post, core skill: {s}"
+        out.append(t)
+    return out
 
 
 def find(cfg: dict, call, budget, today: date) -> list[dict]:
@@ -40,4 +48,4 @@ def find(cfg: dict, call, budget, today: date) -> list[dict]:
 
 def check(domain: str, cfg: dict, call, budget, today: date) -> dict | None:
     t = p4.check(domain, _cfg(cfg), call, budget, today)
-    return _with_skill([t], cfg)[0] if t else None
+    return next(iter(_with_skill([t], cfg)), None) if t else None

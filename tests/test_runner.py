@@ -63,3 +63,20 @@ def test_week_continues_after_treg_error(monkeypatch, capsys):
     assert cli.run_one(4, a, ALL, call=fake, today=TODAY) == 2
     assert "stopped: treg.people.search" in capsys.readouterr().err
     assert log.read(kinds=("run",))[-1]["stopped"] == "error"
+
+
+def test_finish_blank_role_counts_only_talent_role(tmp_path):
+    cand = tmp_path / "candidates.csv"
+    cand.write_text("name,title,company,role,years_in_role,score,reason,agreed\n"
+                    "G,GRC Architect,R,ServiceNow GRC Architect,12,9,fits,yes\n"
+                    "B,Backend Engineer,X,backend engineer,4,8,go,yes\n")
+    c = {**cfg(2), "candidates_file": str(cand)}
+    row = runner._finish({"play": 2, "flags": [], "domain": "d.com", "company": "D", "role": ""}, c)
+    assert row["candidates_ready"] == 1 and row["candidates"].startswith("4y · Backend Engineer")
+
+
+def test_anonymised_redacts_company_and_name():
+    r = {"name": "Ann Example", "company": "Teleport", "title": "Senior Backend Engineer at Teleport", "years_in_role": "2.3",
+         "reason": "Ann Example has run Go services at Teleport since 2024"}
+    out = runner.anonymised(r)
+    assert "Teleport" not in out and "Ann" not in out and out.startswith("2.3y · Senior Backend Engineer")

@@ -152,7 +152,7 @@ def test_play5_missing_recruiter(tmp_path, monkeypatch):
 
 def test_play6_skill(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(p6.llm, "skills", lambda descs: ["Go services on Kubernetes" for _ in descs])
+    monkeypatch.setattr(p6.llm, "skills", lambda descs, roles=None: ["Go services on Kubernetes" for _ in descs])
     Path("runs/example-us-p7").mkdir(parents=True)
     Path("runs/example-us-p7/candidates.csv").write_text(
         "name,title,company,location,linkedin_url,role,years_in_role,score,reason,agreed\n"
@@ -340,3 +340,76 @@ def test_play2_arrivals_survive_one_treg_error(monkeypatch):
     monkeypatch.setattr(p2.watch, "arrival_detail", detail)
     out = p2.find({**cfg(2), "skip": set()}, fake, Budget(1), TODAY)
     assert "acme.com" in [t["domain"] for t in out] and "beta.com" not in [t["domain"] for t in out]
+
+
+def test_play6_drops_target_when_sonnet_fails(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    from hiring_signals import llm, log
+    payloads = []
+
+    def boom(prompt):
+        payloads.append(prompt)
+        raise RuntimeError("claude -p failed: not on PATH")
+    monkeypatch.setattr(llm, "ask", boom)
+    rows = runner.run(p6, cfg(6), Budget(2), fake, TODAY)
+    assert rows == []
+    assert log.read(kinds=("row_error",))[0]["error"] == "no_skill"
+    assert '"role": "Backend Engineer"' in payloads[0]  # Sonnet sees the title it must not restate
+
+
+def _people(n):
+    return [{"name": f"P{i}", "title": "Backend Engineer", "company": "C", "title_since": "2024-01-01", "location": "Austin",
+             "profile_url": f"https://linkedin.com/in/p{i}", "summary": "go"} for i in range(n)]
+
+
+def test_play7_same_day_rerun_appends_nothing(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    call = lambda tool, params=None, body=None, headers=None: ({"output": {"people": _people(30)}}, 0.03)
+    monkeypatch.setattr(p7.llm, "score", lambda people, c: [{"score": 9 - int(p["name"][1:]) % 7, "reason": "r", "years_in_role": "2"} for p in people])
+    runner.run(p7, cfg(7), Budget(1), call, TODAY)
+    path = Path("runs/example-us-p7/candidates.csv")
+    first = path.read_bytes()
+    assert len(first.splitlines()) == 21  # header + shortlist 20
+    runner.run(p7, cfg(7), Budget(1), call, TODAY)
+    assert path.read_bytes() == first
+
+
+def test_play7_failed_batch_not_appended_not_cached(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    from hiring_signals import llm
+    call = lambda tool, params=None, body=None, headers=None: ({"output": {"people": _people(10)}}, 0.01)
+    calls = {"n": 0}
+
+    def flaky(prompt):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise RuntimeError("timeout")
+        return '{"1": {"score": 8, "reason": "r"}, "2": {"score": 8, "reason": "r"}, "3": {"score": 8, "reason": "r"}, "4": {"score": 8, "reason": "r"}, "5": {"score": 8, "reason": "r"}}'
+    monkeypatch.setattr(llm, "ask", flaky)
+    monkeypatch.setattr(llm, "ThreadPoolExecutor", _Serial)
+    rows = runner.run(p7, cfg(7), Budget(1), call, TODAY)
+    assert len(rows) == 5 and all(r["score"] == 8 for r in rows)
+    assert not Path(f"runs/example-us-p7/scored-{TODAY:%Y-%m-%d}.json").exists()
+
+
+class _Serial:
+    """ThreadPoolExecutor stand-in so a flaky fake sees batches in order."""
+    def __init__(self, max_workers=None):
+        pass
+    def __enter__(self):
+        return self
+    def __exit__(self, *a):
+        return False
+    def map(self, fn, items):
+        return [fn(i) for i in items]
+
+
+def test_bench_rejects_changed_headers(tmp_path):
+    good = tmp_path / "good.csv"
+    good.write_bytes("\ufeffname,title,company,location,linkedin_url,role,years_in_role,score,reason,agreed\nAnn,CTO,X,Austin,https://linkedin.com/in/ann,backend engineer,3,9,r,yes\n".encode())
+    assert p7.read_bench(good)[0]["name"] == "Ann"  # a BOM does not blank the first column
+    bad = tmp_path / "bad.csv"
+    bad.write_text("name;title;company;location;linkedin_url;role;years_in_role;score;reason;agreed\nAnn;CTO;X;Austin;u;r;3;9;r;yes\n")
+    import pytest
+    with pytest.raises(SystemExit):
+        p7.read_bench(bad)

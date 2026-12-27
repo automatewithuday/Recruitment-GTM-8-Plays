@@ -106,7 +106,16 @@ def candidates_ready(cfg: dict, role: str | None, skill: str | None = None) -> i
 def anonymised(r: dict) -> str:
     """years, current title, one line on why: what the agency shows the manager before naming anyone."""
     y = (r.get("years_in_role") or "").strip()
-    return " · ".join(x for x in [f"{y}y" if y else "", r.get("title") or "", r.get("reason") or ""] if x)
+    return " · ".join(x for x in [f"{y}y" if y else "", _redact(r.get("title"), r), _redact(r.get("reason"), r)] if x)
+
+
+def _redact(text: str | None, r: dict) -> str:
+    """The candidate's name and employer never reach a manager before the agency names them."""
+    out = text or ""
+    for secret in [r.get("company"), r.get("name")] + (r.get("name") or "").split():
+        if secret and len(secret) > 1:
+            out = re.sub(re.escape(secret), "", out, flags=re.I)
+    return re.sub(r"\s+", " ", out).replace(" at since", " since").replace(" at .", ".").strip(" ,")
 
 
 def run(play, cfg: dict, budget, call, today: date | None = None, companies: list[str] | None = None) -> list[dict]:
@@ -181,7 +190,7 @@ def run(play, cfg: dict, budget, call, today: date | None = None, companies: lis
 
 
 def _finish(row: dict, cfg: dict) -> dict:
-    fit = candidates(cfg, row.get("role"), row.get("skill"))
+    fit = candidates(cfg, row.get("role") or cfg.get("talent_role"), row.get("skill"))  # a blank role must not match every agreed row
     row["candidates_ready"] = len(fit)
     row["candidates"] = " | ".join(anonymised(r) for r in fit[:3])
     row["opener"] = spine.opener(row, cfg)
