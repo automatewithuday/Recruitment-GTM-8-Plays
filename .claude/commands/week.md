@@ -8,7 +8,7 @@ Spread the plays across the week so each signal gets fresh attention.
 
 - Monday: plays 1 and 2, the signals that fire before a job post exists. Play 3 is a monthly sweep (`/play3 10`): about 180 companies match it in total.
 - Wednesday: plays 4 to 6, live and stale posts.
-- Friday: refresh the talent map (play 7), then play 8 for the strongest agreed candidates.
+- Friday: play 8 for the strongest agreed candidates. Play 7 refreshes the bench monthly by hand (`/play7`).
 
 `$ARGUMENTS` is the day: mon, wed or fri. Optional: a company count.
 

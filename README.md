@@ -116,8 +116,8 @@ rewrites those rows.
   the watchlist once: `uv run hiring-signals watch build campaign.json --budget 1` (1,000 growing
   ICP companies from icypeas, about $0.38; refresh monthly). The first Monday is a baseline only.
 - Wednesday: plays 4 to 6 (`week wed`).
-- Friday: refresh the talent map, then play 8 (`week fri`).
-- Monthly: play 3 (`/play3 10`). About 180 companies match its ICP in total, so a weekly run only re-screens rejects.
+- Friday: play 8 (`week fri`).
+- Monthly: play 3 (`/play3 10`), about 180 companies match its ICP in total, so a weekly run only re-screens rejects; and play 7 (`/play7`), the same query each week returns mostly the same 100 people. Import a recruiter-pipeline shortlist whenever a real opening comes up.
 
 Companies already in any run's `plays.csv`, or in `runs/suppression.csv` (domain,reason),
 are never pitched twice.
