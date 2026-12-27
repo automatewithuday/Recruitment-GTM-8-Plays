@@ -80,9 +80,15 @@ def parse(r: dict, cfg: dict, today: date) -> dict | None:
     """One AI Ark row to a target, or None: the current position must carry a leader title that began within the window."""
     pr, co, link = r.get("profile") or {}, r.get("company") or {}, r.get("link") or {}
     groups = r.get("position_groups") or []
-    cur = next((g for g in groups if not (g.get("date") or {}).get("end")), groups[0] if groups else {})
-    pos = next((p for p in cur.get("profile_positions") or [] if not (p.get("date") or {}).get("end")
-                and companies.title_matches(p.get("title") or "", cfg["leader_titles"]) and not companies.title_excluded(p.get("title") or "")), None)
+    cur, pos = {}, None
+    for g in groups:  # every open group: a side role listed first must not hide the leader seat
+        if (g.get("date") or {}).get("end"):
+            continue
+        pos = next((p for p in g.get("profile_positions") or [] if not (p.get("date") or {}).get("end")
+                    and companies.title_matches(p.get("title") or "", cfg["leader_titles"]) and not companies.title_excluded(p.get("title") or "")), None)
+        if pos:
+            cur = g
+            break
     if not pos or not pr.get("full_name"):
         return None
     started = ((pos.get("date") or {}).get("start") or "")[:7]
@@ -92,9 +98,12 @@ def parse(r: dict, cfg: dict, today: date) -> dict | None:
     emp = (cur.get("company") or {}).get("employees")
     if not _size_ok(emp, cfg):
         return None
-    name = (co.get("summary") or {}).get("name") or (cur.get("company") or {}).get("name") or ""
+    top, grp = (co.get("summary") or {}).get("name") or "", (cur.get("company") or {}).get("name") or ""
+    if top and grp and watch.norm_name(top) != watch.norm_name(grp):
+        return None  # the seat is at one company, the row's domain at another: never congratulate the wrong employer
+    name = top or grp
     d = companies.domain((co.get("link") or {}).get("domain") or (co.get("link") or {}).get("website"))
-    if not d or companies.is_ats(d):
+    if not name or not d or companies.is_ats(d):
         return None
     industry = ", ".join(co.get("industries") or []) or (co.get("summary") or {}).get("industry") or ""
     return {"company": name, "domain": d, "size": _band(emp), "industries": industry,

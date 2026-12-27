@@ -40,10 +40,13 @@ def _no_jobs_confirmed(domain: str, call, budget) -> bool:
     try:
         data, usd = call("predictleads.companies.job_openings",
                          params={"company_id_or_domain": domain, "active_only": "true", "limit": 1})
-    except Exception:  # a 400 on an odd domain still bills $0.04; the company is simply not confirmed
-        return False
+    except TregError as e:
+        if " 400 " in f" {e} ":  # an odd domain: still bills $0.04, the company is simply not confirmed
+            return False
+        raise  # 401, 402, 5xx, a timeout: unknown, not "zero posts"; find() skips the company and logs it
     budget.spent -= CONFIRM - usd
-    return not data.get("data") and bool((data.get("meta") or {}).get("no_active_openings_confirmed", True))
+    # fail closed: without PredictLeads' own "no active openings confirmed" the company may simply be untracked (3 of 6 on 2026-12-27)
+    return not data.get("data") and (data.get("meta") or {}).get("no_active_openings_confirmed") is True
 
 
 def _target(c: dict, growth: str, cfg: dict) -> dict:
@@ -81,4 +84,4 @@ def check(domain: str, cfg: dict, call, budget, today: date) -> dict | None:
     if not _no_jobs_cheap(domain, call, budget) or not _no_jobs_confirmed(domain, call, budget):
         return None
     c = {"company": domain, "domain": domain, "size": str(wf.get("observedEmployeeCount") or ""), "industries": "", "linkedin_url": None}
-    return _target(c, str(g), cfg)
+    return _target(c, f"{g:g}", cfg)  # 20, not 20.0, in the opener

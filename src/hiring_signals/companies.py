@@ -171,9 +171,9 @@ def headcount(domain_: str, call, budget) -> int | None:
 
 def growth_pct(wf: dict, months: int = 6) -> float | None:
     hist = sorted(wf.get("history") or [], key=lambda h: h["date"])
-    if len(hist) < 2:
-        return None
-    now, then = hist[-1], hist[max(0, len(hist) - 1 - months)]
+    if len(hist) < months + 1:
+        return None  # two months of history is not six months of growth
+    now, then = hist[-1], hist[len(hist) - 1 - months]
     a, b = now.get("observedEmployeeCount"), then.get("observedEmployeeCount")
     if not a or not b:
         return None

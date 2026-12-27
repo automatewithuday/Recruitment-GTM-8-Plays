@@ -26,7 +26,7 @@ def test_routes_run_and_summary(tmp_path, monkeypatch):
     assert [(r["domain"], r["route"]) for r in rows] == [("acme.com", "pro"), ("acme.com", "flash"), ("miss.com", "pro"), ("miss.com", "flash")]
     pro, flash = routes.summary(rows)
     assert pro["valid"] == 2 and pro["usd"] == 0.06 and pro["usd_per_valid"] == 0.03
-    assert flash["valid"] == 1 and flash["usd"] == 0.01 and flash["usd_per_valid"] == 0.01
+    assert flash["valid"] == 1 and abs(flash["usd"] - 0.011) < 1e-9 and abs(flash["usd_per_valid"] - 0.011) < 1e-9  # the miss is retried by name: one more $0.001 call
     assert "usd/valid" in routes.table(rows) and Path("runs/routes-2026-12-23.csv").exists()
 
 

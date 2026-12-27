@@ -81,7 +81,7 @@ def fake(tool, params=None, body=None, headers=None):
     if tool == "treg.people.phone.find":
         return {"output": {"phone": "+1 555 0100"}}, 0.01
     if tool == "predictleads.companies.job_openings":
-        return {"data": []}, 0.04
+        return {"data": [], "meta": {"no_active_openings_confirmed": True}}, 0.04
     if tool == "predictleads.companies.news_events":
         return {"data": [{"attributes": {"job_title": "VP Engineering", "headline": "VP Engineering leaves Acme", "effective_date": "2026-11-01"}}]}, 0.04
     if tool == "treg.companies.jobs.search":
@@ -137,7 +137,7 @@ def test_play3_quiet_hiring(tmp_path, monkeypatch):
     rows = runner.run(p3, cfg(3), Budget(2), fake, TODAY)
     assert [r["domain"] for r in rows] == ["cirasync.com"] and rows[0]["growth_pct"] == "38"
     assert "38%" in rows[0]["opener"]
-    assert p3.check("quiet.com", cfg(3), fake, Budget(1), TODAY)["growth_pct"] == "20.0"
+    assert p3.check("quiet.com", cfg(3), fake, Budget(1), TODAY)["growth_pct"] == "20"
 
 
 def test_play5_missing_recruiter(tmp_path, monkeypatch):
@@ -298,7 +298,7 @@ def test_play3_find_keeps_targets_on_budget_stop(monkeypatch):
     monkeypatch.setattr(p3.companies, "growth_list", lambda cfg, call, budget, skip=frozenset(): _growth(["a.com", "b.com", "c.com"]))
 
     def call(tool, params=None, body=None, headers=None):
-        return ({"output": {"jobs": []}}, 0.0) if tool == "treg.companies.jobs" else ({"data": []}, 0.04)
+        return ({"output": {"jobs": []}}, 0.0) if tool == "treg.companies.jobs" else ({"data": [], "meta": {"no_active_openings_confirmed": True}}, 0.04)
     out = p3.find({**cfg(3), "skip": set()}, call, Budget(0.045 * 2 + 0.01), TODAY)  # the third company's jobs gate crosses the cap
     assert [t["domain"] for t in out] == ["a.com", "b.com"]
 
@@ -318,7 +318,7 @@ def test_play3_find_skips_company_on_treg_error(monkeypatch):
     def call(tool, params=None, body=None, headers=None):
         if body and body.get("domain") == "a.com" or params and params.get("company_id_or_domain") == "a.com":
             raise TregError("treg.companies.jobs: 503")
-        return ({"output": {"jobs": []}}, 0.0) if tool == "treg.companies.jobs" else ({"data": []}, 0.04)
+        return ({"output": {"jobs": []}}, 0.0) if tool == "treg.companies.jobs" else ({"data": [], "meta": {"no_active_openings_confirmed": True}}, 0.04)
     out = p3.find({**cfg(3), "skip": set()}, call, Budget(1), TODAY)
     assert [t["domain"] for t in out] == ["b.com"]
     from hiring_signals import log
@@ -433,3 +433,64 @@ def test_play8_find_screens_past_pitched_rows(monkeypatch):
         return ({"leads": leads}, 0.038) if tool == "icypeas.companies.search" else ({"output": {"jobs": []}}, 0.0)
     out = p8.find({**cfg(8), "skip": {f"c{i}.com" for i in range(20)}, "max_companies": 1}, call, Budget(1), TODAY)
     assert [t["domain"] for t in out] == ["c20.com"]
+
+
+def _group(co, domain_, title, start, emp=(201, 500)):
+    return {"company": {"name": co, "employees": {"start": emp[0], "end": emp[1]}}, "date": {"start": start, "end": None},
+            "profile_positions": [{"company": co, "title": title, "date": {"start": start, "end": None}}]}
+
+
+def test_parse_side_role_first_still_finds_leader():
+    row = {"profile": {"full_name": "Sam Side", "title": "CTO"}, "link": {"linkedin": "https://linkedin.com/in/sam"},
+           "company": {"summary": {"name": "Acme"}, "link": {"domain": "acme.com"}, "industries": ["software development"]},
+           "position_groups": [_group("SideCo", "sideco.com", "Advisor", "2026-11-01"), _group("Acme", "acme.com", "CTO", "2026-11-01")]}
+    t = p2.parse(row, cfg(2), TODAY)
+    assert t and t["domain"] == "acme.com" and t["contact_title"] == "CTO"
+
+
+def test_parse_company_mismatch_or_blank_name_is_dropped():
+    base = {"profile": {"full_name": "Pat Mis", "title": "CTO"}, "link": {"linkedin": "https://linkedin.com/in/pat"},
+            "position_groups": [_group("NewCo", "newco.com", "CTO", "2026-11-01")]}
+    mismatch = {**base, "company": {"summary": {"name": "OldCo"}, "link": {"domain": "oldco.com"}}}
+    assert p2.parse(mismatch, cfg(2), TODAY) is None
+    blank = {**base, "company": {"summary": {"name": ""}, "link": {"domain": "x.com"}}, "position_groups": [_group("", "x.com", "CTO", "2026-11-01")]}
+    assert p2.parse(blank, cfg(2), TODAY) is None
+
+
+def test_email_retries_by_name_on_empty_result():
+    from hiring_signals import spine
+    seen = []
+
+    def call(tool, params=None, body=None, headers=None):
+        seen.append(body)
+        if "linkedin_url" in body:
+            return {"output": {}}, 0.0
+        return {"output": {"email": "fadi@newco.com"}, "_treg": {"domain_match": True, "verification": {"verdict": "valid"}}}, 0.004
+    who = {"contact_name": "Fadi A", "linkedin_url": "https://linkedin.com/in/fadi"}
+    assert spine.email("newco.com", who, call, Budget(1))["email"] == "fadi@newco.com"
+    assert seen[1] == {"domain": "newco.com", "full_name": "Fadi A"}
+
+
+def test_confirm_reraises_non_400_and_fails_closed_on_missing_meta():
+    import pytest
+
+    def answer(data):
+        return lambda tool, params=None, body=None, headers=None: (data, 0.04)
+    assert p3._no_jobs_confirmed("a.com", answer({"data": [], "meta": {"no_active_openings_confirmed": True}}), Budget(1)) is True
+    assert p3._no_jobs_confirmed("a.com", answer({"data": [], "meta": {}}), Budget(1)) is False  # untracked company: not proven
+    assert p3._no_jobs_confirmed("a.com", answer({"data": [{"id": 1}], "meta": {"no_active_openings_confirmed": True}}), Budget(1)) is False
+
+    def raises(msg):
+        def call(tool, params=None, body=None, headers=None):
+            raise TregError(msg)
+        return call
+    assert p3._no_jobs_confirmed("odd", raises("predictleads.companies.job_openings: 400 bad domain"), Budget(1)) is False
+    with pytest.raises(TregError):
+        p3._no_jobs_confirmed("a.com", raises("predictleads.companies.job_openings: 503 down"), Budget(1))
+
+
+def test_growth_pct_needs_full_history():
+    short = {"history": [{"date": f"2026-{m:02d}-01", "observedEmployeeCount": c} for m, c in [(9, 100), (10, 110), (11, 120)]]}
+    assert companies.growth_pct(short, 6) is None
+    full = {"history": [{"date": f"2026-{m:02d}-01", "observedEmployeeCount": c} for m, c in [(5, 100), (6, 100), (7, 105), (8, 110), (9, 115), (10, 118), (11, 120)]]}
+    assert companies.growth_pct(full, 6) == 20.0

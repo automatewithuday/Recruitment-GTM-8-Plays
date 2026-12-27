@@ -88,8 +88,8 @@ def email(domain: str, who: dict, call, budget) -> dict:
     name and domain, which cannot answer with the old employer. The retry wins only when it finds a real address."""
     body = {"linkedin_url": who["linkedin_url"], "domain": domain} if who.get("linkedin_url") else {"domain": domain, "full_name": who["contact_name"]}
     got = _find_email(body, call, budget)
-    if got["email_verified"] == "off_domain" and "linkedin_url" in body and who.get("contact_name"):
-        again = _find_email({"domain": domain, "full_name": who["contact_name"]}, call, budget)
+    if (got["email_verified"] == "off_domain" or not got.get("email")) and "linkedin_url" in body and who.get("contact_name"):
+        again = _find_email({"domain": domain, "full_name": who["contact_name"]}, call, budget)  # also on a plain miss: the profile lookup is not the only way in
         if again.get("email") and again["email_verified"] != "off_domain":
             return again
     return got
