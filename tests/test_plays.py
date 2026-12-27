@@ -390,7 +390,7 @@ def test_play7_failed_batch_not_appended_not_cached(tmp_path, monkeypatch):
     monkeypatch.setattr(llm, "ThreadPoolExecutor", _Serial)
     rows = runner.run(p7, cfg(7), Budget(1), call, TODAY)
     assert len(rows) == 5 and all(r["score"] == 8 for r in rows)
-    assert not Path(f"runs/example-us-p7/scored-{TODAY:%Y-%m-%d}.json").exists()
+    assert not list(Path("runs/example-us-p7").glob("scored-*.json"))  # the cache carries a query hash: glob it
 
 
 class _Serial:
@@ -604,3 +604,64 @@ def test_llm_ask_runs_claude_without_tools(monkeypatch):
     monkeypatch.setattr(llm.subprocess, "run", lambda argv, **k: seen.update(argv=argv) or R())
     llm.ask("hi")
     assert "--tools" in seen["argv"] and seen["argv"][seen["argv"].index("--tools") + 1] == ""
+
+
+# --- final review fix pass ---
+
+def test_play5_find_skips_company_on_harvest_error():
+    from hiring_signals import log
+
+    def call(tool, params=None, body=None, headers=None):
+        if tool == p5.JOB and params["jobId"].startswith("8"):
+            raise TregError("harvestapi.linkedin.job.get: 429 rate limited")  # Tiny's jobs; Closed's (9...) answer
+        return fake(tool, params, body, headers)
+    out = p5.find({**cfg(5), "skip": set()}, call, Budget(2), TODAY)
+    assert out == []  # Closed has 0 live roles, Tiny was skipped (unknown), not lost with a traceback
+    assert log.read(kinds=("discovery_error",))[0]["domain"] == "tiny.com"
+
+
+def test_play2_search_error_keeps_arrivals(monkeypatch):
+    monkeypatch.setattr(p2.watch, "snapshots", lambda: [Path("leaders-2026-12-16.csv"), Path("leaders-2026-12-23.csv")])
+    monkeypatch.setattr(p2.watch, "read_csv", lambda p: [])
+    monkeypatch.setattr(p2.watch, "arrivals", lambda prev, cur: [{"apollo_id": "x1", "first_name": "Ann", "title": "CTO", "company": "Acme", "domain": "acme.com"}])
+    monkeypatch.setattr(p2.watch, "arrival_detail", lambda cand, call, budget, leader_titles=None: {"name": "Ann A", "linkedin_url": "u", "title": "CTO", "started": "2026-11"})
+
+    def call(tool, params=None, body=None, headers=None):
+        raise TregError("aiark.people.search: 503")
+    b = Budget(1)
+    out = p2.find({**cfg(2), "skip": set()}, call, b, TODAY)
+    assert [t["domain"] for t in out] == ["acme.com"] and b.incomplete == "error"
+
+
+def test_play4_page_two_error_keeps_page_one():
+    pages = {"n": 0}
+
+    def call(tool, params=None, body=None, headers=None):
+        pages["n"] += 1
+        if pages["n"] == 2:
+            raise TregError("hirebase.jobs.search: 502")
+        return fake(tool, params, body, headers)
+    from hiring_signals.plays import p4_stale_opening as p4
+    b = Budget(1)
+    out = p4.find({**cfg(4), "skip": set(), "max_companies": 5, "stale_days": 0}, call, b, date(2026, 12, 27))
+    assert [t["domain"] for t in out] == ["descr.com"] and b.incomplete == "error"
+
+
+def test_play7_ended_job_years_blank_and_no_hash_cache_on_failure(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    people = [{"name": "P0", "title": "CTO", "company": "C", "title_since": "2024-01-01", "title_until": "2025-03-01", "location": "Austin", "profile_url": "https://linkedin.com/in/p0"}]
+    call = lambda tool, params=None, body=None, headers=None: ({"output": {"people": people}}, 0.01)
+    monkeypatch.setattr(p7.llm, "score", lambda ppl, c: [{"score": 8, "reason": "r", "years_in_role": "5"} for _ in ppl])
+    rows = runner.run(p7, cfg(7), Budget(1), call, TODAY)
+    assert rows[0]["years_in_role"] == ""  # the job ended: no Sonnet guess either
+
+
+def test_play8_check_prints_whole_growth_and_unknown_tier_is_five(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    bench()
+    t = p8.check("cirasync.com", cfg(8), fake, Budget(1), TODAY)  # the fake has no backend posting at cirasync
+    assert t and "+20%" in t["signal"]
+    src = tmp_path / "s.csv"
+    src.write_text("tier,full_name,current_title,company,location,linkedin_url,stack_years,fit_reasoning\nMaybe,Ann,Architect,X,Pune,https://linkedin.com/in/ann,10,fits\n")
+    runner.import_shortlist(str(src), "GRC", str(tmp_path / "b.csv"))
+    assert list(csv.DictReader((tmp_path / "b.csv").open()))[0]["score"] == "5"

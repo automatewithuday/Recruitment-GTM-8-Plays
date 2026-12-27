@@ -168,7 +168,11 @@ def main(argv=None) -> int:
         return run_watch(a.what, a, cfg_all)
     if a.cmd == "week":
         if a.day == "mon" and a.budget > 0:
-            run_watch("snapshot", a, cfg_all)  # $0; play 1 diffs this against last Monday's. A dry run takes none: a Sunday rehearsal must not shorten Monday's diff
+            try:
+                run_watch("snapshot", a, cfg_all)  # $0; play 1 diffs this against last Monday's. A dry run takes none: a Sunday rehearsal must not shorten Monday's diff
+            except (treg.TregError, SystemExit) as e:  # no snapshot this week: play 1 says so, play 2's AI Ark source still runs
+                print(f"snapshot skipped: {str(e)[:300]}", file=sys.stderr)
+                log.event("error", tool=watch.APOLLO_SEARCH, error=str(e)[:300])
         elif a.day == "mon":
             print("dry run · no snapshot taken (week mon --budget N takes this week's leader snapshot first)")
         return max(run_one(n, a, cfg_all) for n in plays.WEEK[a.day])

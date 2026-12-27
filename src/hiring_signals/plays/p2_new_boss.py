@@ -113,8 +113,19 @@ def parse(r: dict, cfg: dict, today: date) -> dict | None:
 
 
 def _search(b: dict, call, budget, cfg: dict, today: date) -> list[dict]:
-    budget.add(b["size"] * ROW_USD)
-    data, usd = call(TOOL, body=b)
+    """One AI Ark page as targets; [] and an incomplete mark on a provider error or a budget stop, so the arrivals
+    already confirmed ($0.026 each) are kept."""
+    try:
+        budget.add(b["size"] * ROW_USD)
+        data, usd = call(TOOL, body=b)
+    except TregError as e:
+        log.event("discovery_error", tool=TOOL, error=str(e)[:300])
+        print(f"{TOOL}: {str(e)[:160]}", file=sys.stderr)
+        budget.mark("error")
+        return []
+    except BudgetExceeded:
+        budget.mark("budget")
+        return []
     budget.spent -= b["size"] * ROW_USD - usd
     return [t for t in (parse(r, cfg, today) for r in data.get("content") or []) if t]
 
@@ -132,8 +143,10 @@ def _arrivals(cfg: dict, call, budget, today: date) -> list[dict]:
         except TregError as e:
             log.event("discovery_error", domain=a["domain"], error=str(e)[:300])
             print(f"{a['domain']}: {str(e)[:160]}", file=sys.stderr)
+            budget.mark("error")
             continue
         except BudgetExceeded:
+            budget.mark("budget")
             break
         if not got or (months_ago(got["started"], today) or 0) > _months(cfg):
             continue

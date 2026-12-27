@@ -70,8 +70,10 @@ def find(cfg: dict, call, budget, today: date) -> list[dict]:
         except TregError as e:
             log.event("discovery_error", domain=c["domain"], error=str(e)[:300])
             print(f"{c['domain']}: {str(e)[:160]}", file=sys.stderr)
+            budget.mark("error")
             continue
         except BudgetExceeded:
+            budget.mark("budget")
             break  # keep the departures confirmed so far
         title = companies.matched_title(c["title"], cfg["leader_titles"]) or c["title"]  # the list's spelling, not Apollo's "CTO | Head of ..."
         done.add(c["domain"])

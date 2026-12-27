@@ -16,7 +16,7 @@ import re
 import sys
 from datetime import date
 
-from .. import companies, llm
+from .. import companies, llm, runner
 from ..cache import RunDir
 
 NAME = "talent map"
@@ -55,18 +55,7 @@ def years_since(since: str, today: date, until: str = "") -> str:
     return f"{max((today - d).days, 0) / 365.25:.1f}"
 
 
-def read_bench(path) -> list[dict]:
-    """The agency's bench as saved, Excel's BOM included. A file whose columns changed (semicolons, a renamed header)
-    stops the run: rewriting it would blank every row."""
-    if not path.exists():
-        return []
-    with path.open(encoding="utf-8-sig", newline="") as f:
-        r = csv.DictReader(f)
-        rows = list(r)
-        missing = set(COLUMNS) - set(r.fieldnames or [])
-    if missing:
-        raise SystemExit(f"{path}: columns {sorted(missing)} missing; save it as comma-separated CSV with the original headers")
-    return rows
+read_bench = runner.read_bench  # one reader for the bench: here, candidates() and import-shortlist
 
 
 def run(cfg: dict, budget, call, today: date) -> list[dict]:
@@ -103,7 +92,8 @@ def run(cfg: dict, budget, call, today: date) -> list[dict]:
         failed = sum(1 for s in scores if not s["score"] and not s["reason"])  # a batch Sonnet never answered
         scored = [{**p, "role": cfg["talent_role"], **s, "agreed": ""} for p, s in zip(people, scores)]
         for r in scored:
-            r["years_in_role"] = years_since(r.get("title_since"), today, r.get("title_until") or "") or r["years_in_role"]  # the provider's date beats Sonnet's guess
+            # the provider's date beats Sonnet's guess; an ended job has no years in role, Sonnet's guess included
+            r["years_in_role"] = "" if r.get("title_until") else (years_since(r.get("title_since"), today) or r["years_in_role"])
         scored.sort(key=lambda r: -(r.get("score") or 0))
         if failed:
             print(f"play 7: {failed} of {len(scored)} profiles not scored (claude -p failed); they are left out and scored again on a rerun", file=sys.stderr)

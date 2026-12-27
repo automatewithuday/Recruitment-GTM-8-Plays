@@ -16,8 +16,10 @@ campaign.json, the ICP and the count of logged errors in the last 7 days.
    `uv run hiring-signals playN campaign.json --budget 0 [--max N] [--companies FILE]`
 3. If the worst case is over $1, ask before spending. Then run with `--budget <cap> --yes`.
 4. Read `runs/<slug>-pN-<date>/plays.csv` and show the rows as a table: company, signal, contact, title, email,
-   verdict, flags, opener. Call out every row with a flag (`off_domain`, `invalid`, `no_contact`, `no_email`,
-   `error`, `budget`): those are read-before-use.
+   verdict, flags, opener. Call out every row with a flag: `off_domain`, `invalid`, `catch_all`, `unknown`,
+   `provider`, `unverified` (the email did not verify as `valid`), `no_contact`, `no_email`, `phone_error`,
+   `unconfirmed` (play 1 own list), `error` and `budget` (tried again next run). Those are read-before-use; only a
+   `valid` email with no flag is ready to load.
 5. After the run, `uv run hiring-signals tools --errors --since <today>` (free). Show any line it prints: a
    provider error, a row that failed, a budget stop. `uv run hiring-signals tools --since <today>` shows what
    the run spent per tool; TOOLS.md says what each tool is for and its limits.

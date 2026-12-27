@@ -10,8 +10,11 @@ staleness and description apply.
 """
 from datetime import date, datetime
 
-from .. import companies, config
+import sys
+
+from .. import companies, config, log
 from ..budget import BudgetExceeded
+from ..treg import TregError
 
 NAME = "stale opening"
 HELP = "career-page posts for your function still live past stale_days"
@@ -113,7 +116,15 @@ def find(cfg: dict, call, budget, today: date, pages: int = PAGES) -> list[dict]
         try:
             got = _search(call, budget, body(cfg, p), PAGE)
         except BudgetExceeded:
+            budget.mark("budget")
             break  # page 1 is paid for: pick from it
+        except TregError as e:
+            if p == 1:
+                raise  # nothing paid for yet: the runner reports it
+            log.event("discovery_error", tool=TOOL, error=str(e)[:300])
+            print(f"{TOOL} page {p}: {str(e)[:160]}", file=sys.stderr)
+            budget.mark("error")
+            break
         jobs += got
         if len(pick(jobs, cfg, today)) >= cfg["max_companies"] or not got:
             break

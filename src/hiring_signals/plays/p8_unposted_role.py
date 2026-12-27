@@ -52,8 +52,10 @@ def find(cfg: dict, call, budget, today: date) -> list[dict]:
         except TregError as e:  # unknown is not "no posting"
             log.event("discovery_error", domain=c["domain"], error=str(e)[:300])
             print(f"{c['domain']}: {str(e)[:160]}", file=sys.stderr)
+            budget.mark("error")
             continue
         except BudgetExceeded:
+            budget.mark("budget")
             break
         out.append(_target(c, c["growth"], cfg))
     return out
@@ -65,4 +67,4 @@ def check(domain: str, cfg: dict, call, budget, today: date) -> dict | None:
     g = companies.growth_pct(wf, cfg.get("growth_months", 6)) if wf else None
     if g is None or g < cfg["growth_pct"] or companies.has_posting_for(domain, cfg["talent_role"], cfg, call, budget):
         return None
-    return _target({"company": domain, "domain": domain, "size": str(wf.get("observedEmployeeCount") or ""), "industries": "", "linkedin_url": None}, g, cfg)
+    return _target({"company": domain, "domain": domain, "size": str(wf.get("observedEmployeeCount") or ""), "industries": "", "linkedin_url": None}, f"{g:g}", cfg)

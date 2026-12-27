@@ -49,7 +49,7 @@ def run(config_path: str = "campaign.json") -> int:
 
     line(shutil.which("claude"), "claude CLI on PATH (plays 6 and 7)", "install Claude Code: https://claude.com/claude-code")
 
-    errs = log.read(since=(date.today() - timedelta(days=7)).isoformat(), kinds=("error", "row_error", "budget"))
+    errs = log.read(since=(date.today() - timedelta(days=7)).isoformat(), kinds=("error", "row_error", "discovery_error", "budget"))
     print(f"{'ok   ' if not errs else 'warn '} {len(errs)} logged errors in the last 7 days" + ("  → uv run hiring-signals tools --errors" if errs else ""))
 
     try:

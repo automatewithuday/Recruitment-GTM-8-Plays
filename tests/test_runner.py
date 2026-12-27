@@ -108,3 +108,87 @@ def test_catch_all_email_is_flagged(tmp_path, monkeypatch):
     t = {"company": "D", "domain": "d.com", "size": "", "industries": "", "signal": "s", "signal_date": "", "evidence_url": None, "role": "x"}
     rows = runner.run(_play([t]), cfg(4), Budget(1), call, TODAY)
     assert rows[0]["email_verified"] == "catch_all" and "catch_all" in rows[0]["flags"] and not rows[0].get("phone")
+
+
+# --- final review fix pass ---
+
+def test_incomplete_discovery_is_not_cached(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    calls = {"find": 0}
+    t = {"company": "D", "domain": "d.com", "size": "", "industries": "", "signal": "s", "signal_date": "", "evidence_url": None, "role": "x"}
+
+    def find(cfg, call, budget, today):
+        calls["find"] += 1
+        budget.mark("error")  # one company skipped on a provider error
+        return [t]
+    play = SimpleNamespace(NAME="t", FALLBACK=True, find=find, check=None)
+    rows = runner.run(play, cfg(4), Budget(1), fake, TODAY)
+    assert [r["domain"] for r in rows] == ["d.com"]
+    assert not Path(f"runs/{cfg(4)['slug']}-p4-{TODAY:%Y-%m-%d}/targets.json").exists()
+    assert log.read(kinds=("discovery_incomplete",))[0]["reason"] == "error"
+    runner.run(play, cfg(4), Budget(1), fake, TODAY)
+    assert calls["find"] == 2  # a same-day rerun discovers again; d.com is already pitched, so it is not written twice
+    assert len(list(csv.DictReader(open(f"runs/{cfg(4)['slug']}-p4-{TODAY:%Y-%m-%d}/plays.csv")))) == 1
+
+
+def test_own_list_budget_stop_keeps_targets(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    from hiring_signals.budget import BudgetExceeded
+
+    def check(d, cfg, call, budget, today):
+        if d == "c.com":
+            raise BudgetExceeded("cap")
+        return {"company": d, "domain": d, "size": "", "industries": "", "signal": "s", "signal_date": "", "evidence_url": None, "role": ""}
+    import pytest
+    with pytest.raises(BudgetExceeded):  # the row loop then runs out on a.com
+        runner.run(_play([], check), cfg(4), Budget(0.0), fake, TODAY, companies=["a.com", "b.com", "c.com"])
+    rows = list(csv.DictReader(open(f"runs/{cfg(4)['slug']}-p4-{TODAY:%Y-%m-%d}/plays.csv")))
+    assert [r["domain"] for r in rows] == ["a.com"] and "budget" in rows[0]["flags"]
+
+
+def test_redact_keeps_words_and_strips_legal_suffix():
+    r = {"name": "Ed Li", "company": "Teleport, Inc.", "title": "Staff Engineer", "years_in_role": "5",
+         "reason": "Ed Li led scaled Google Cloud and Django at Teleport since 2024; AI maintained"}
+    out = runner.anonymised(r)
+    assert "Teleport" not in out and "Ed Li" not in out
+    assert "led scaled Google Cloud and Django" in out and "maintained" in out
+
+
+def test_import_shortlist_refuses_damaged_bench(tmp_path):
+    import pytest
+    src = tmp_path / "s.csv"
+    src.write_text("tier,full_name,current_title,company,location,linkedin_url,stack_years,fit_reasoning\nStrong Fit,Ann,Architect,X,Pune,https://linkedin.com/in/ann,10,fits\n")
+    bad = tmp_path / "bench.csv"
+    bad.write_text("name;title;company;location;linkedin_url;role;years_in_role;score;reason;agreed\nCy;Eng;Z;Austin;u;GRC;5;7;ok;yes\n")
+    with pytest.raises(SystemExit):
+        runner.import_shortlist(str(src), "GRC", str(bad))
+    assert bad.read_text().startswith("name;title")  # untouched
+    bom = tmp_path / "bom.csv"
+    bom.write_bytes(("\ufeff" + ",".join(runner.CANDIDATE_COLUMNS) + "\nCy,Eng,Z,Austin,https://linkedin.com/in/cy,GRC,5,7,ok,yes\n").encode())
+    assert runner.candidates({"candidates_file": str(bom)}, "GRC")[0]["name"] == "Cy"
+    assert runner.import_shortlist(str(src), "GRC", str(bom)) == 1
+    rows = list(csv.DictReader(bom.open(encoding="utf-8-sig")))
+    assert [r["name"] for r in rows] == ["Cy", "Ann"] and rows[1]["score"] == "9"
+
+
+def test_phone_error_is_not_retryable(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+
+    def call(tool, params=None, body=None, headers=None):
+        if tool.split(":")[0] == "treg.people.phone.find":
+            raise TregError("treg.people.phone.find:flash: 502")
+        return fake(tool, params, body, headers)
+    t = {"company": "D", "domain": "d.com", "size": "", "industries": "", "signal": "s", "signal_date": "", "evidence_url": None, "role": "x"}
+    rows = runner.run(_play([t]), {**cfg(4), "phones_on_best": True}, Budget(1), call, TODAY)
+    assert rows[0]["email"] == "x@d.com" and "phone_error" in rows[0]["flags"] and not runner.retryable(rows[0])
+
+
+def test_week_mon_continues_when_snapshot_fails(monkeypatch, capsys):
+    ran = []
+
+    def refuse(*a, **k):
+        raise SystemExit("watch: Apollo answered 0 leaders")
+    monkeypatch.setattr(cli, "run_watch", refuse)
+    monkeypatch.setattr(cli, "run_one", lambda n, *a, **k: ran.append(n) or 0)
+    assert cli.main(["week", "mon", "campaign.example.json", "--budget", "1", "--yes"]) == 0
+    assert ran == [1, 2] and "snapshot" in capsys.readouterr().err

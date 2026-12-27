@@ -10,9 +10,10 @@ CLOSED for each ($0.001 a job; a removed job answers 404, free). On 2026-12-27 b
 companies had zero live roles out of 16 and 4 "posted in the last 60 days". Pitch the founder.
 """
 import re
+import sys
 from datetime import date
 
-from .. import companies, config, spine
+from .. import companies, config, log, spine
 from ..budget import BudgetExceeded
 from ..treg import TregError
 
@@ -110,8 +111,14 @@ def find(cfg: dict, call, budget, today: date) -> list[dict]:
             if has_recruiter(d, cfg, call, budget, c.get("name")):
                 continue
             live, evidence = live_roles(c["linkedin_url"], cfg, call, budget)
+        except TregError as e:  # a 429 or 5xx from HarvestAPI or the people finder: unknown, not "no recruiter"
+            log.event("discovery_error", domain=d, error=str(e)[:300])
+            print(f"{d}: {str(e)[:160]}", file=sys.stderr)
+            budget.mark("error")
+            continue
         except BudgetExceeded:
-            break  # keep the targets screened so far: the runner caches them and stops on the next call
+            budget.mark("budget")
+            break  # keep the targets screened so far
         if live < cfg["min_open_roles"]:
             continue
         out.append(_target(d, c.get("name"), live, str(emp or c.get("size") or ""), c.get("industry") or "", cfg, evidence))

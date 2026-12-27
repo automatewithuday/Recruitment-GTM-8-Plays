@@ -61,3 +61,9 @@ def test_tools_summary_groups_and_flags_drift(tmp_path, monkeypatch):
 def test_tools_summary_without_log(tmp_path, monkeypatch):
     monkeypatch.setattr(tools, "DIRECTORY", tmp_path / "none.md")
     assert tools.summary() == "no treg calls logged yet"
+
+
+def test_tools_errors_lists_discovery_errors():
+    log.context(play=3)
+    log.event("discovery_error", domain="a.com", error="503 down")
+    assert "a.com" in tools.errors() and "discovery" in tools.errors()

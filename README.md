@@ -95,7 +95,7 @@ candidates_ready, candidates (the top 3 agreed fits, anonymised: years · title 
 and the email came back `valid` (treg's phone waterfall, about $0.02 a hit).
 
 Read the flags before anything goes out: `off_domain` means the email found sits on another
-company's domain; `invalid`, `catch_all`, `unknown` and `unverified` did not verify as `valid`; `no_contact`
+company's domain; `invalid`, `catch_all`, `unknown`, `provider` and `unverified` did not verify as `valid`; `phone_error` means the phone lookup failed and the row is otherwise complete; `no_contact`
 and `no_email` are misses; `error` means a provider call failed for that row and `budget` that the run stopped
 at the cap (both are tried again on the next run); `unconfirmed` (play 1 own list) means nobody checked the
 person's employer today. Only rows with `email_verified` = `valid` and no flag are ready to load.

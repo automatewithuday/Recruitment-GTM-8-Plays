@@ -10,7 +10,13 @@ class Budget:
     def __init__(self, cap_usd: float):
         self.cap = cap_usd
         self.spent = 0.0
+        self.incomplete: str | None = None  # "budget" or "error" once discovery skipped or stopped: the runner then caches no targets
         self._lock = threading.Lock()
+
+    def mark(self, reason: str) -> None:
+        """Record that this run's discovery is incomplete; "budget" outranks "error"."""
+        if reason == "budget" or not self.incomplete:
+            self.incomplete = reason
 
     def add(self, usd: float) -> None:
         with self._lock:

@@ -55,8 +55,8 @@ def summary(since: str | None = None) -> str:
 
 
 def errors(since: str | None = None) -> str:
-    events = log.read(since, kinds=("error", "row_error", "budget"))
+    events = log.read(since, kinds=("error", "row_error", "discovery_error", "discovery_incomplete", "budget"))
     if not events:
         return "no errors logged" + (f" since {since}" if since else "")
-    return "\n".join(f"{e['ts'][:16]}  p{e.get('play', '?')}  {e['kind']:9}  {e.get('tool') or e.get('domain') or ''}  {e.get('error', '')[:140]}"
+    return "\n".join(f"{e['ts'][:16]}  p{e.get('play', '?')}  {e['kind']:20}  {e.get('tool') or e.get('domain') or ''}  {e.get('error') or e.get('reason') or ''}"[:220]
                      for e in reversed(events))

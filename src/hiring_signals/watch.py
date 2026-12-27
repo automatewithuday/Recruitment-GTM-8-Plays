@@ -124,7 +124,8 @@ def snapshot(cfg: dict, call, budget, today: date) -> list[dict]:
     last = snapshots()
     if not rows or (last and len(rows) < len(read_csv(last[-1])) / 2):
         raise SystemExit(f"watch: Apollo answered {len(rows)} leaders" + (f" against {len(read_csv(last[-1]))} in {last[-1].name}" if last else "")
-                         + "; not saved, a diff against it would read every leader as departed")
+                         + "; not saved, a diff against it would read every leader as departed. If the watchlist was rebuilt smaller on purpose, "
+                           "move the older leaders-*.csv out of runs/watch/ and take the snapshot again")
     unmapped = sum(1 for r in rows if not r["domain"])
     if unmapped:
         print(f"watch: {unmapped} of {len(rows)} leader rows name a company not in companies.csv; they cannot be pitched", file=sys.stderr)

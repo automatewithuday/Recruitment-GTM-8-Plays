@@ -69,9 +69,11 @@ def find(cfg: dict, call, budget, today: date) -> list[dict]:
         except TregError as e:  # unknown is not "no posts": skip the company, keep the run
             log.event("discovery_error", domain=c["domain"], error=str(e)[:300])
             print(f"{c['domain']}: {str(e)[:160]}", file=sys.stderr)
+            budget.mark("error")
             continue
         except BudgetExceeded:
-            break  # the runner caches the keepers found so far and stops on the next call
+            budget.mark("budget")
+            break  # the keepers found so far are pitched; the runner caches nothing, so a rerun screens again
         out.append(_target(c, str(c["growth"]), cfg))
     return out
 

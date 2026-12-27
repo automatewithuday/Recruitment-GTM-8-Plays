@@ -1,6 +1,8 @@
 """One append-only JSONL log of every treg call, LLM failure, row error and run: runs/log.jsonl.
 
-Each line: {"ts", "kind", <context: play, slug>, ...fields}. kinds: call, error, row_error, budget, run.
+Each line: {"ts", "kind", <context: play, slug>, ...fields}. kinds: call, error (a treg or claude -p call failed),
+row_error (one row's contact, email or skill step failed), discovery_error (one company skipped during discovery),
+discovery_incomplete (targets not cached: a rerun discovers again), budget, run.
 `hiring-signals tools` reads it back: spend and errors per tool, and the drift check against TOOLS.md.
 runs/ is gitignored, so every agency keeps its own log.
 """
