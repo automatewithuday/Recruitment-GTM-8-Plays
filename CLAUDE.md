@@ -48,8 +48,11 @@ play checks its signal on each instead of discovering companies).
 
 Results: `runs/<slug>-p<N>-<date>/plays.csv` (play 7: `runs/<slug>-p7/candidates.csv`, the bench: a run
 appends its shortlist and never rewrites a row already there, `agreed` included). A rerun
-the same day is free: every stage is cached in that folder. A new day discovers again. Domains
-already in any `runs/*/plays.csv` or in `runs/suppression.csv` are never pitched twice.
+the same day is free: every stage is cached in that folder (unless discovery was incomplete: then a rerun discovers
+again). A new day discovers again. Domains already in any `runs/*/plays.csv` or in `runs/suppression.csv` are never
+pitched twice, except rows flagged `error` or `budget` (retried next run) and `no_contact`/`no_email` rows older than
+campaign.json `retry_after_days` (30). Companies a screen rejected (plays 3, 5, 8) sit in `runs/rejects.csv` and are
+skipped for `reject_days` (60), so a run moves on to new companies.
 
 ## Rules for Claude Code in this repo
 

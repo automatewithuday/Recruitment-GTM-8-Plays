@@ -54,14 +54,14 @@ estimate, asks before spending over $1, runs, and shows the rows.
 
 | Play | Signal | Who you reach | Source on treg | Measured, 5 companies | Worst case the dry run prints, 5 companies |
 |---|---|---|---|---|---|
-| 1 Empty seat | A leader of your function left a watched company this week | The senior leader still there, or the CEO under 50 people | Our own detector: weekly $0 Apollo snapshot of leaders at 1,000 growing ICP companies, diffed; each departure confirmed for $0.026 | about $0.30 (10 Dec, before the detector) | $2.34 |
+| 1 Empty seat | A leader of your function left a watched company this week | The senior leader still there, or the CEO under 50 people | Our own detector: weekly $0 Apollo snapshot of leaders at 1,000 growing ICP companies, diffed; each departure confirmed for $0.026 | about $0.30 (10 Dec, before the detector) | $2.74 |
 | 2 New boss | A leader of your function started in the last 2 months | The new leader | AI Ark people search on months in the current job (dates to the month), plus new leader ids between two weekly watch snapshots, confirmed for $0.026 | about $0.50 (10 Dec, before AI Ark) | $0.89 |
-| 3 Quiet hiring | Headcount up, zero posts | CEO or COO | icypeas growth list, hirebase jobs gate, PredictLeads confirms zero openings | about $0.75 (10 Dec, before the hirebase price change); monthly, ~180-company pool | $2.84 |
-| 4 Stale opening | Post live past 60 days | Department head | hirebase career-page index, free GET on the post | $0.35 (23 Dec, at the old 150-day ceiling) | $2.07 |
+| 3 Quiet hiring | Headcount up, zero posts | CEO or COO | icypeas growth list, hirebase jobs gate, PredictLeads confirms zero openings | about $0.75 (10 Dec, before the hirebase price change); monthly, ~180-company pool | $2.71 |
+| 4 Stale opening | Post live past 60 days | Department head | hirebase career-page index, free GET on the post | $0.35 (23 Dec, at the old 150-day ceiling) | $2.48 |
 | 5 Missing recruiter | 4+ roles, nobody in talent | Founder | BlitzAPI companies by jobs, people search for recruiter titles, HarvestAPI job liveness | $0.36 for 1 pitchable company (27 Dec) | $5.15 |
-| 6 Real requirement | Post with full description | Hiring manager | hirebase, Sonnet names the core skill | about $0.10 for 2 (27 Dec) | $2.07 |
+| 6 Real requirement | Post with full description | Hiring manager | hirebase, Sonnet names the core skill | about $0.10 for 2 (27 Dec) | $2.48 |
 | 7 Talent map | none, the bench | Candidates | treg people search (Flash route, exa), Sonnet scores | $0.097 per 100 profiles (27 Dec) | $0.20 |
-| 8 Unposted role | Growing, no post for your candidate's role | Team lead | icypeas growth list, jobs search (hirebase, then TheirStack) | $0.06 for 3 (27 Dec) | $2.44 |
+| 8 Unposted role | Growing, no post for your candidate's role | Team lead | icypeas growth list, jobs search (hirebase, then TheirStack) | $0.06 for 3 (27 Dec) | $2.64 |
 
 Measured costs are what live tests spent on the date shown; the worst case is every reservation at its cap (the
 contact ladder, two email finds, the phone when configured), which live runs settle far below. Every treg call
@@ -98,7 +98,9 @@ Read the flags before anything goes out: `off_domain` means the email found sits
 company's domain; `invalid`, `catch_all`, `unknown`, `provider` and `unverified` did not verify as `valid`; `phone_error` means the phone lookup failed and the row is otherwise complete; `no_contact`
 and `no_email` are misses; `error` means a provider call failed for that row and `budget` that the run stopped
 at the cap (both are tried again on the next run); `unconfirmed` (play 1 own list) means nobody checked the
-person's employer today. Only rows with `email_verified` = `valid` and no flag are ready to load.
+person's employer today. Only rows with `email_verified` = `valid` and no flag are ready to load. A company with a
+`no_contact` or `no_email` row becomes eligible again after `retry_after_days` (30); one a screen rejected
+(plays 3, 5, 8) is skipped for `reject_days` (60) through `runs/rejects.csv`.
 
 Play 7 appends its shortlist to `candidates.csv` with an empty `agreed` column; rows already
 there are never rewritten. Fill `agreed` in after you speak to each person. Only agreed rows count toward "I have N profiles ready this week"; zero agreed

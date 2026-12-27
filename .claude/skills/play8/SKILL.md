@@ -18,9 +18,10 @@ Find the leader of the team that role would join and get their verified work ema
 Send one strong, anonymized candidate who has agreed to be put forward.
 ```
 
-**Source.** icypeas growth list ($0.00038 a row), then one jobs search for `{talent_role}` at each company
-(hirebase, then TheirStack on a miss; a miss is free, $0.025 cap). Own list: CompanyEnrich workforce history
-for growth.
+**Source.** icypeas growth list ($0.00038 a row, rows above `growth_max_pct` skipped), then one jobs search for
+`{talent_role}` at each company (hirebase, then TheirStack on a miss; a miss is free, $0.025 cap), then PredictLeads
+active openings ($0.04) matched against `talent_role` and `talent_role_synonyms`: "Software Engineer, Backend" is a
+backend post. Own list: CompanyEnrich workforce history for growth. Rejected companies sit in `runs/rejects.csv`.
 
 **CLI.** `uv run hiring-signals play8 campaign.json --budget 1 --max 5`
 
@@ -28,9 +29,9 @@ for growth.
 (`SystemExit`): its opener says "I'm working with a {role}". The agency marks `agreed` in candidates.csv or
 runs `import-shortlist` first.
 
-**Read in the CSV.** `signal` carries the growth percentage and the role no post was found for; `candidates`
-shows the top 3 agreed rows anonymised, the people the opener refers to. Contacts come from `leader_titles`
-first, then the executives.
+**Read in the CSV.** `signal` carries the growth percentage and the role no post was found for; `candidate` is
+the top agreed row anonymised and the opener names it; `candidates` shows the top 3. Contacts come from
+`leader_titles` first, then the executives only (never Head of Talent or IT Director).
 
 **Cadence.** Friday (`/week fri`). Run play 3 earlier in the month: both draw on the same growth list.
 

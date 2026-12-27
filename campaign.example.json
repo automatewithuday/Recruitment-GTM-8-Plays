@@ -157,5 +157,7 @@
   "offer_without": "We can have a shortlist to you within a week.",
   "proof_points": [],
   "candidates_file": "runs/example-us-p7/candidates.csv",
-  "suppression_file": "runs/suppression.csv"
+  "suppression_file": "runs/suppression.csv",
+  "retry_after_days": 30,
+  "reject_days": 60
 }

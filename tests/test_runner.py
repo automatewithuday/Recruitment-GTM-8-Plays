@@ -193,3 +193,30 @@ def test_week_mon_continues_when_snapshot_fails(monkeypatch, capsys):
     monkeypatch.setattr(cli, "run_one", lambda n, *a, **k: ran.append(n) or 0)
     assert cli.main(["week", "mon", "campaign.example.json", "--budget", "1", "--yes"]) == 0
     assert ran == [1, 2] and "snapshot" in capsys.readouterr().err
+
+
+# --- picks 9w 9x: misses retry after a window, rejects are cached ---
+
+def test_no_contact_rows_retry_after_the_window(tmp_path):
+    from datetime import date, timedelta
+    today = date(2026, 12, 27)
+    rows = {f"x-p4-{today - timedelta(days=45):%Y-%m-%d}": ("old-miss.com", "no_email"),
+            f"x-p4-{today - timedelta(days=5):%Y-%m-%d}": ("fresh-miss.com", "no_contact"),
+            f"x-p4-{today - timedelta(days=90):%Y-%m-%d}": ("pitched.com", "")}
+    for folder, (d, fl) in rows.items():
+        p = tmp_path / folder / "plays.csv"
+        p.parent.mkdir(parents=True)
+        p.write_text(f"domain,flags\n{d},{fl}\n")
+    assert runner.pitched_domains(root=tmp_path, retry_after_days=30, today=today) == {"fresh-miss.com", "pitched.com"}
+    assert runner.pitched_domains(root=tmp_path) == {"old-miss.com", "fresh-miss.com", "pitched.com"}  # no window: a miss is final
+
+
+def test_rejects_are_cached_per_play_for_reject_days(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    from datetime import date
+    runner.reject("a.com", 3, date(2026, 10, 1))
+    runner.reject("b.com", 3, date(2026, 12, 20))
+    runner.reject("b.com", 8, date(2026, 12, 20))
+    assert runner.rejects(3, 60, date(2026, 12, 27)) == {"b.com"}  # a.com's rejection is 87 days old
+    assert runner.rejects(8, 60, date(2026, 12, 27)) == {"b.com"} and runner.rejects(5, 60, date(2026, 12, 27)) == set()
+    assert Path("runs/rejects.csv").read_text().startswith("domain,play,date\n")

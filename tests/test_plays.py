@@ -788,3 +788,28 @@ def test_play8_predictleads_error_skips_company(tmp_path, monkeypatch):
 def test_play3_screens_seven_per_target():
     assert p3.SCREEN_PER_TARGET == 7
     assert abs(p3.estimate(cfg(3)) - (100 * companies.GROWTH_ROW_USD + 5 * 7 * (p3.CHEAP_JOBS + p3.CONFIRM))) < 1e-9
+
+
+# --- pick 9x: plays 3, 5 and 8 record and skip rejects ---
+
+def test_play3_records_rejects_and_skips_them_next_run(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    runner.run(p3, {**cfg(3), "reject_days": 60}, Budget(2), fake, TODAY)  # poster.com has posts: rejected
+    assert runner.rejects(3, 60, TODAY) == {"poster.com"}
+    screened = []
+
+    def call(tool, params=None, body=None, headers=None):
+        if tool == "treg.companies.jobs":
+            screened.append(body["domain"])
+        return fake(tool, params, body, headers)
+    p3.find({**cfg(3), "reject_days": 60, "skip": set()}, call, Budget(2), TODAY)
+    assert screened == ["cirasync.com"]  # poster.com was not screened again
+
+
+def test_play5_and_play8_record_rejects(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    bench()
+    runner.run(p5, {**cfg(5), "reject_days": 60}, Budget(2), fake, TODAY)
+    assert {"board.com", "closed.com", "staffed.com"} <= runner.rejects(5, 60, TODAY)
+    runner.run(p8, {**cfg(8), "reject_days": 60}, Budget(2), fake, TODAY)
+    assert runner.rejects(8, 60, TODAY) == {"poster.com"}

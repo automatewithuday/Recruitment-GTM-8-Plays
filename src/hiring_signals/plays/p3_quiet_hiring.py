@@ -8,7 +8,7 @@ tracks also comes back empty. Own list: CompanyEnrich workforce history for grow
 import sys
 from datetime import date
 
-from .. import companies, config, log
+from .. import companies, config, log, runner
 from ..budget import BudgetExceeded
 from ..treg import TregError
 
@@ -59,11 +59,14 @@ def _target(c: dict, growth: str, cfg: dict) -> dict:
 
 def find(cfg: dict, call, budget, today: date) -> list[dict]:
     out = []
-    for c in companies.growth_list(cfg, call, budget, skip=cfg.get("skip", set()))[: SCREEN_PER_TARGET * cfg["max_companies"]]:
+    skip = set(cfg.get("skip", set())) | runner.rejects(3, cfg.get("reject_days"), today)  # a reject stays rejected for reject_days: the run moves on to new companies
+    for c in companies.growth_list(cfg, call, budget, skip=skip)[: SCREEN_PER_TARGET * cfg["max_companies"]]:
         if len(out) >= cfg["max_companies"]:
             break
         try:
             if not _no_jobs_cheap(c["domain"], call, budget) or not _no_jobs_confirmed(c["domain"], call, budget):
+                if cfg.get("reject_days"):
+                    runner.reject(c["domain"], 3, today)
                 continue
         except TregError as e:  # unknown is not "no posts": skip the company, keep the run
             log.event("discovery_error", domain=c["domain"], error=str(e)[:300])

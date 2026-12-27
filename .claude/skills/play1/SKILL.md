@@ -26,9 +26,10 @@ snapshots; with one it says so and returns nothing. Own list: PredictLeads `leav
 
 **CLI.** `uv run hiring-signals play1 campaign.json --budget 1 --max 5`
 
-**Read in the CSV.** `signal` names who left and where they went; `role` and `left_title` are the seat that
-opened; `signal_date` is the newer snapshot's date (the departure happened between the two snapshots, not on
-that day). `size` decides whether executives came first on the ladder. The opener has no `{offer}`.
+**Read in the CSV.** `signal` names who left, when (the old job's end date from Apollo when it has one, else
+"between" the two snapshot dates) and where they went; `role` and `left_title` are the seat that opened, as
+`leader_titles` spells it. Departures older than `max_departure_days` (60) are dropped. When a C-level left, or
+the company is under `ceo_under_employees` (100), the executives come first on the ladder. The opener has no `{offer}`.
 
 **Cadence.** Monday (`/week mon`). Watchlist monthly.
 

@@ -13,7 +13,7 @@ import re
 import sys
 from datetime import date
 
-from .. import companies, config, log, spine
+from .. import companies, config, log, runner, spine
 from ..budget import BudgetExceeded
 from ..treg import TregError
 
@@ -99,19 +99,26 @@ def find(cfg: dict, call, budget, today: date) -> list[dict]:
     data, usd = call(TOOL, body=body(cfg))
     budget.spent -= PAGE * ROW_USD - usd
     out = []
+    rejected = runner.rejects(5, cfg.get("reject_days"), today)
+
+    def drop(d: str) -> None:
+        if cfg.get("reject_days"):
+            runner.reject(d, 5, today)
     for r in data.get("results") or []:
         if len(out) >= cfg["max_companies"]:
             break
         c = r.get("company") or {}
         n = r.get("matched_jobs") or 0
         d = companies.domain(c.get("domain") or c.get("website"))
-        if n < cfg["min_open_roles"] or not d or companies.is_ats(d) or d in cfg.get("skip", ()) or not c.get("linkedin_url"):
+        if n < cfg["min_open_roles"] or not d or companies.is_ats(d) or d in cfg.get("skip", ()) or d in rejected or not c.get("linkedin_url"):
             continue
         emp = c.get("employees_on_linkedin")
         if emp and n > 3 * emp:
+            drop(d)
             continue  # more postings than three times the headcount: a board or an agency in disguise
         try:
             if has_recruiter(d, cfg, call, budget, c.get("name")):
+                drop(d)
                 continue
             live, evidence, first = live_roles(c["linkedin_url"], cfg, call, budget)
         except TregError as e:  # a 429 or 5xx from HarvestAPI or the people finder: unknown, not "no recruiter"
@@ -123,6 +130,7 @@ def find(cfg: dict, call, budget, today: date) -> list[dict]:
             budget.mark("budget")
             break  # keep the targets screened so far
         if live < cfg["min_open_roles"]:
+            drop(d)
             continue
         out.append(_target(d, c.get("name"), live, str(emp or c.get("size") or ""), c.get("industry") or "", cfg, evidence, role=first))
     return out

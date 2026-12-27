@@ -18,6 +18,9 @@ from .cache import RunDir
 
 
 RETRY_FLAGS = {"error", "budget"}  # rows the run never finished: not pitched, tried again next run
+MISS_FLAGS = {"no_contact", "no_email"}  # rows that found nobody: eligible again after campaign.json retry_after_days
+REJECTS = Path("runs/rejects.csv")  # domain, play, date: companies a screen rejected, skipped for reject_days so a run moves on to new ones
+_FOLDER_DATE = re.compile(r"-(\d{4}-\d{2}-\d{2})")
 
 
 def retryable(row: dict) -> bool:
@@ -25,13 +28,47 @@ def retryable(row: dict) -> bool:
     return bool(RETRY_FLAGS & set(flags.split(";") if isinstance(flags, str) else flags))
 
 
-def pitched_domains(root: Path = Path("runs"), suppression: str | None = None) -> set[str]:
-    seen = set()
-    for p in list(root.glob("*/plays.csv")) + ([Path(suppression)] if suppression and Path(suppression).exists() else []):
+def _missed(row: dict) -> bool:
+    flags = row.get("flags") or []
+    return bool(MISS_FLAGS & set(flags.split(";") if isinstance(flags, str) else flags))
+
+
+def pitched_domains(root: Path = Path("runs"), suppression: str | None = None, retry_after_days: int | None = None,
+                    today: date | None = None) -> set[str]:
+    """Every domain in a plays.csv or the suppression file, except rows a run never finished (retried) and, with
+    `retry_after_days`, misses (`no_contact`, `no_email`) in a run folder older than that: finders improve, and a
+    company was never pitched by being skipped. Suppressed domains never expire."""
+    seen, today = set(), today or date.today()
+    for p in root.glob("*/plays.csv"):
+        m = _FOLDER_DATE.search(p.parent.name)
+        expired = bool(retry_after_days and m and (today - date.fromisoformat(m.group(1))).days > retry_after_days)
         with p.open() as f:
-            seen.update((r.get("domain") or "").strip().lower() for r in csv.DictReader(f) if not retryable(r))
+            seen.update((r.get("domain") or "").strip().lower() for r in csv.DictReader(f) if not retryable(r) and not (expired and _missed(r)))
+    if suppression and Path(suppression).exists():
+        with Path(suppression).open() as f:
+            seen.update((r.get("domain") or "").strip().lower() for r in csv.DictReader(f))
     seen.discard("")
     return seen
+
+
+def reject(domain: str, play: int, today: date) -> None:
+    """Record a company a play's screen rejected (posts found, recruiter on staff, roles closed): one line in runs/rejects.csv."""
+    new = not REJECTS.exists()
+    REJECTS.parent.mkdir(parents=True, exist_ok=True)
+    with REJECTS.open("a", newline="") as f:
+        w = csv.writer(f)
+        if new:
+            w.writerow(["domain", "play", "date"])
+        w.writerow([domain, play, today.isoformat()])
+
+
+def rejects(play: int, days: int | None, today: date) -> set[str]:
+    """Domains this play rejected within `days`; empty when the cache is off or the file is missing."""
+    if not days or not REJECTS.exists():
+        return set()
+    with REJECTS.open() as f:
+        return {r["domain"] for r in csv.DictReader(f)
+                if str(r.get("play")) == str(play) and (today - date.fromisoformat(r["date"])).days <= days}
 
 
 def read_companies(path: str) -> list[str]:
@@ -147,7 +184,7 @@ def run(play, cfg: dict, budget, call, today: date | None = None, companies: lis
         play.gate(cfg)  # play 8: no agreed candidate, no run, cached targets or not
     # dated: a rerun the same day is free, a new day discovers again (last week's rows stay deduped via pitched_domains)
     run_dir = RunDir(f"{cfg['slug']}-p{cfg['play']}-{today:%Y-%m-%d}" + (f"-{cfg['list_name']}" if cfg.get("list_name") else ""))
-    seen = pitched_domains(suppression=cfg.get("suppression_file"))
+    seen = pitched_domains(suppression=cfg.get("suppression_file"), retry_after_days=cfg.get("retry_after_days"), today=today)
     targets = run_dir.read("targets")
     if targets is None:
         if companies:

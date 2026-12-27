@@ -59,11 +59,14 @@ def _target(c: dict, growth, cfg: dict) -> dict:
 def find(cfg: dict, call, budget, today: date) -> list[dict]:
     _needs_candidate(cfg)
     out = []
-    for c in companies.growth_list(cfg, call, budget, skip=cfg.get("skip", set()))[: SCREEN_PER_TARGET * cfg["max_companies"]]:
+    skip = set(cfg.get("skip", set())) | runner.rejects(8, cfg.get("reject_days"), today)
+    for c in companies.growth_list(cfg, call, budget, skip=skip)[: SCREEN_PER_TARGET * cfg["max_companies"]]:
         if len(out) >= cfg["max_companies"]:
             break
         try:
             if companies.has_posting_for(c["domain"], cfg["talent_role"], cfg, call, budget) or not _no_role_opening(c["domain"], cfg, call, budget):
+                if cfg.get("reject_days"):
+                    runner.reject(c["domain"], 8, today)
                 continue
         except TregError as e:  # unknown is not "no posting"
             log.event("discovery_error", domain=c["domain"], error=str(e)[:300])

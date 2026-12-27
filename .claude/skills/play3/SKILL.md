@@ -23,8 +23,10 @@ screened companies qualifies, $0.02 a screened company. Own list: CompanyEnrich 
 
 **CLI.** `uv run hiring-signals play3 campaign.json --budget 2 --max 10`
 
-**Read in the CSV.** `signal` carries the growth percentage from icypeas; `evidence_url` is the company's
-LinkedIn page. Contacts come from `executive_titles` first. The opener has no `{offer}`.
+**Read in the CSV.** `signal` carries the growth percentage from icypeas (rows above `growth_max_pct` are skipped);
+`evidence_url` is the company's LinkedIn page. Contacts are `executive_titles` or nobody. The opener says "I can't
+find a single open role": what the two checks prove. The opener has no `{offer}`. Rejected companies sit in
+`runs/rejects.csv` and are skipped for `reject_days`, so a monthly run screens 7 new companies per target.
 
 **Cadence.** Monthly, by hand: about 180 companies match the ICP in total, so a weekly run re-screens the same
 rejects. Run it before play 8 in the month: both draw on the same growth list.

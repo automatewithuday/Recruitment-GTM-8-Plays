@@ -26,9 +26,10 @@ GET on each post.
 
 **CLI.** `uv run hiring-signals play5 campaign.json --budget 1 --max 5`
 
-**Read in the CSV.** `open_roles` in the signal is the count of distinct titles LinkedIn still lists.
-Contacts are `executive_titles` only (founder, CEO, COO): no fallback down the general ladder, so
-`no_contact` rows are expected. The opener has no `{offer}`.
+**Read in the CSV.** `open_roles` in the signal is the count of distinct titles LinkedIn still lists; `role` is the
+first live one and the opener names it. Contacts are `executive_titles` only (founder, CEO, COO): no fallback down
+the general ladder, so `no_contact` rows are expected. The opener has no `{offer}`. Rejected companies land in
+`runs/rejects.csv` and are skipped for `reject_days`.
 
 **Cadence.** Wednesday (`/week wed`).
 
