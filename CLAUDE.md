@@ -118,6 +118,7 @@ TOOLS.md        every treg tool each play calls: reserve, measured price, limits
 docs/reviews/   dated review reports (2026-12-27: eight independent play reviews, one file per play under parts/)
 .claude/skills/ play1 ... play8 (SKILL.md each: signal, CLI line, what to read in the CSV, cadence); _run/RUN.md is the shared run procedure
 .claude/commands/ setup, week: the two prompts that are not a play
+.claude/skills/skill-loop  /skill-loop <play>: benchmarks a play skill on a real job, fixes a copy, blind-judges it, installs the winner; runs through .claude/agents/skill-runner.md
 .claude/hooks/  config-lock.sh: refuses edits under config/ once the ICP is approved
 DECISIONS.md    dated decisions, one line each; CLAUDE.md keeps only what is still true
 ```
