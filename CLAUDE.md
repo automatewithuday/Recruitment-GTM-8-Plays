@@ -87,8 +87,8 @@ skipped for `reject_days` (60), so a run moves on to new companies.
   routes benchmark; the email verify is its own call (`spine.verify`, `spine.VERIFY`) since 2026-12-28; play 7 runs
   `:flash` too. Only `valid` verdicts are sent to. `routes` is the one place Pro runs, to
   re-measure. `treg.py` sends an Idempotency-Key on every call; never add a retry that bypasses it.
-  Free tier (2026-12-28): routed ids in `treg.FREE` (people search, email find, email verify, company enrich) run
-  `:free` first (30 a day each, $0) and fall back to the paid route when the quota is out (`free_out` in the log).
+  Free tier (2026-12-28): ids in `treg.FREE` (people search, email find, email verify, company enrich, 30 a day each;
+  HarvestAPI job detail, 200 a day) run `:free` first ($0) and fall back to the paid route when the quota is out (`free_out` in the log).
   `tools` prints spend a day. Run it after every play.
 - Price constants (`ROW_USD`, `*_CAP`) are reservations; every call settles to the charge treg
   reports. When a dry run and `treg balance` disagree, fix the constant from the ledger, and the row in `TOOLS.md`.

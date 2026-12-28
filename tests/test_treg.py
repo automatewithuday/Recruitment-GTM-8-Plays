@@ -48,6 +48,19 @@ def test_free_tier_answers_at_zero(monkeypatch):
     assert calls == ["treg.companies.enrich:free"]
 
 
+def test_free_job_detail_404_is_not_retried_paid(monkeypatch):
+    calls = []
+
+    def run(argv, **k):
+        calls.append(argv[3])
+        return R(_line({"detail": {"error": "not_found", "message": "job not found"}}, status=404, micro=0), rc=1)
+
+    monkeypatch.setattr(subprocess, "run", run)
+    with pytest.raises(treg.TregError, match="404"):
+        treg.call("harvestapi.linkedin.job.get", params={"jobId": "1"})
+    assert calls == ["harvestapi.linkedin.job.get:free"]  # a gone posting is gone on the paid route too: one call, $0
+
+
 def test_free_tier_skipped_with_verify_header_big_pages_and_unlisted_tools(monkeypatch):
     calls = []
     monkeypatch.setattr(subprocess, "run", lambda argv, **k: (calls.append(argv[3]), R(_line({"output": {}}, micro=1000)))[1])

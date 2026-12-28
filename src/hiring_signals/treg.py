@@ -19,7 +19,8 @@ from datetime import date
 from . import log
 
 last_call_id: str | None = None  # ponytail: the latest call id, for `treg mark`/`feedback` by hand; no plumbing
-FREE = frozenset({"treg.people.search", "treg.people.email.find", "treg.people.email.verify", "treg.companies.enrich"})  # `daily_free` in the catalog, 2026-12-28
+FREE = frozenset({"treg.people.search", "treg.people.email.find", "treg.people.email.verify", "treg.companies.enrich",  # 30 a day each
+                  "harvestapi.linkedin.job.get"})  # 200 a day; `daily_free` in the catalog, 2026-12-28
 FREE_ROWS = 10  # a free call covers $0.01; row-priced providers charge about $0.001 a row
 FREE_FIRST = True
 
