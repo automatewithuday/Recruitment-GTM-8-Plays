@@ -10,9 +10,9 @@ Route suffixes: `treg.<capability>` runs Treg Router Pro; `:flash` picks the che
 `X-Treg-Route-Max-Cost` (treg refuses with 402 `route_max_cost` when no provider fits under it),
 `X-Treg-Route-Verify: true` (email verification on every find), `X-Treg-Route-Domain-Match: strict`,
 `X-Treg-Route-Strict-Filters: 1` (422 `no_route_candidate` when no provider can apply every filter),
-`X-Treg-Route-Exclude: <provider>`. Every call carries an `Idempotency-Key` from its inputs: a timeout retry
-replays free. treg's docs give keys a 24-hour life, so a weekly rerun of the same body gets fresh data (reviewers
-2026-12-27; confirm on the first Monday that two snapshots exist).
+`X-Treg-Route-Exclude: <provider>`. Every call carries an `Idempotency-Key` from its inputs and today's date: a
+timeout retry or a same-day rerun replays free, a new day gets fresh data. treg's docs give keys a 24-hour life; a play 4
+search did replay after 22 hours (same call id, 2026-12-28), which is why the date is in the key.
 
 ## Shared spine (steps 2 to 4 of plays 1 to 6 and 8)
 

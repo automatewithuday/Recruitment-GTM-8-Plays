@@ -7,3 +7,6 @@ __pycache__/
 
 campaign.json
 config/icp.yaml
+
+# skill-loop work folders: clones, benchmark outputs, reports
+/skill-loop/

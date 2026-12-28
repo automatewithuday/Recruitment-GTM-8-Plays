@@ -2,12 +2,14 @@
 
 Stdout is one line: {"result": <provider body>, "_treg": {"http_status", "call_id", "charged_micro"}}.
 Routed ids (treg.<capability>) run Treg Router Pro by default; `:flash` picks the cheaper route.
-Every call carries an Idempotency-Key from its inputs, so the timeout retry replays free.
+Every call carries an Idempotency-Key from its inputs and today's date: the timeout retry and a same-day rerun replay
+free, and a new day gets fresh data (treg keeps keys 24 hours, so without the date a daily run got yesterday's answer).
 """
 import hashlib
 import json
 import subprocess
 import sys
+from datetime import date
 
 from . import log
 
@@ -19,7 +21,7 @@ class TregError(RuntimeError):
 
 
 def _key(tool: str, params: dict | None, body: dict | None) -> str:
-    raw = json.dumps([tool, params or {}, body or {}], sort_keys=True, separators=(",", ":"))
+    raw = json.dumps([date.today().isoformat(), tool, params or {}, body or {}], sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(raw.encode()).hexdigest()[:32]
 
 

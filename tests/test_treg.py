@@ -64,3 +64,19 @@ def test_caller_idempotency_key_wins(monkeypatch):
     treg.call("treg.people.search", body={"company_domain": "a.com"}, headers={"Idempotency-Key": "mine"})
     keys = [h for h in seen[0] if h.startswith("Idempotency-Key: ")]
     assert keys == ["Idempotency-Key: mine"]
+
+
+def test_a_new_day_sends_a_new_key(monkeypatch):
+    """treg replays an identical call for 24 hours: a daily run got the day before's listings (2026-12-28)."""
+    from datetime import date
+
+    class Day(date):
+        now = date(2026, 12, 27)
+        @classmethod
+        def today(cls):
+            return cls.now
+    monkeypatch.setattr(treg, "date", Day, raising=False)
+    first = treg._key("t", None, {"a": 1})
+    assert treg._key("t", None, {"a": 1}) == first  # same day: a retry still replays free
+    Day.now = date(2026, 12, 28)
+    assert treg._key("t", None, {"a": 1}) != first
