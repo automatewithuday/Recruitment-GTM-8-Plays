@@ -35,6 +35,43 @@ def _estimate(play, cfg: dict, domains: int | None = None) -> float:
     return discovery + cfg["max_companies"] * per
 
 
+def review(rows: list[dict], events: list[dict], earlier: list[dict] = (), cfg: dict | None = None, today: date | None = None) -> str:
+    """Everything the RUN.md review reads, printed once by the run: each row, its flags, limits in the post, spend, errors."""
+    out, today, stale = [], today or date.today(), (cfg or {}).get("stale_days")
+    for i, r in enumerate(rows, 1):
+        notes, shown, dated = [], r.get("shown_date"), r.get("signal_date")
+        if shown and dated and shown > dated:
+            days = (today - date.fromisoformat(shown)).days
+            under = f", UNDER your {stale}-day line" if stale and days < stale else ""
+            notes.append(f"   page shows {shown}, {days} days ago{under}. The opener's count comes from hirebase, which dates the job {dated}: likely a repost, the page does not say so")
+        notes += [f"   post says  {x}" for x in r.get("limits") or companies.limits(r.get("description"))]
+        valid = r.get("email_verified") == "valid" and not r.get("flags")
+        status = "NOT READY" if not valid else "READ FIRST" if notes else "READY"  # ours; the CSV's own flags are on the email line
+        out += [f"\n{i}. {r.get('company')} · {r.get('domain')} · {r.get('size') or '?'} people · {status}",
+                f"   signal     {r.get('signal')} (since {r.get('signal_date') or '?'})",
+                f"   contact    {r.get('contact_name') or '-'} · {r.get('contact_title') or '-'} · {r.get('linkedin_url') or '-'}",
+                f"   email      {r.get('email') or '-'} · {r.get('email_verified') or '-'} · CSV flags {r.get('flags') or 'none'} · phone {r.get('phone') or '-'}",
+                f"   opener     {r.get('opener')}",
+                f"   evidence   {r.get('evidence_url') or '-'}{' (page opened, still up)' if r.get('page_read') else ''}"]
+        out += notes
+    if rows:
+        out.append(f"\nagreed candidates that fit: {', '.join(str(r.get('candidates_ready') or 0) for r in rows)}")
+        if place := (cfg or {}).get("statement"):
+            out.append(f"check each role against what you place: {place.get('who_we_place')}. Turned down: {place.get('turn_down')}")
+    per: dict[str, float] = {}
+    for e in events:
+        if e["kind"] == "call":
+            per[e["tool"]] = per.get(e["tool"], 0) + (e.get("usd") or 0)
+    out.append("spend by tool: " + (", ".join(f"{k} ${v:.4f}" for k, v in per.items()) or "none, cached"))
+    if free := sorted(k for k, v in per.items() if not v):
+        out.append(f"cost nothing this time: {', '.join(free)}. treg charges $0 for a call repeated the same day or a search that finds nothing: a fresh run costs more")
+    ids = {e.get("call_id") for e in earlier if e.get("call_id")}
+    if old := sorted({e["tool"] for e in events if e["kind"] == "call" and e.get("call_id") in ids}):
+        out.append(f"replayed, not fresh: {', '.join(old)} (the answer from earlier the same day)")
+    errs = [f"  {e['kind']} {e.get('tool') or e.get('domain') or ''} {e.get('error') or e.get('reason') or ''}"[:220] for e in events if e["kind"] not in ("call", "run")]
+    return "\n".join(out + ["errors: " + ("none" if not errs else "")] + errs)
+
+
 def run_one(n: int, a, cfg_all: dict, call=treg.call, today: date | None = None) -> int:
     cfg = config.for_play(cfg_all, n)
     if a.max:
@@ -55,7 +92,7 @@ def run_one(n: int, a, cfg_all: dict, call=treg.call, today: date | None = None)
         return 0
     if not a.yes and input(f"spend up to ${a.budget:.2f}? [y/N] ").strip().lower() != "y":
         return 1
-    budget = Budget(a.budget)
+    budget, before = Budget(a.budget), len(log.read())
     try:
         rows = runner.run(play, cfg, budget, call, today, companies)
     except BudgetExceeded as e:
@@ -69,7 +106,10 @@ def run_one(n: int, a, cfg_all: dict, call=treg.call, today: date | None = None)
     log.event("run", budget=a.budget, est=round(est, 4), rows=len(rows), spent=round(budget.spent, 4))
     tag = "" if n == 7 else f"-{(today or date.today()):%Y-%m-%d}" + (f"-{cfg['list_name']}" if cfg.get("list_name") else "")
     out = f"runs/{cfg['slug']}-p{n}{tag}/" + ("candidates.csv" if n == 7 else "plays.csv")
-    print(f"{len(rows)} rows · spent ${budget.spent:.4f} · {out}")
+    print(f"{len(rows)} rows · spent ${budget.spent:.4f} of ${a.budget:.2f} · {out}")
+    if n != 7:  # play 7 returns a bench, not rows to pitch
+        events = log.read()
+        print(review(rows, events[before:], events[:before], {**cfg, "statement": (cfg_all.get("icp") or {}).get("statement")}, today))
     return 0
 
 

@@ -34,6 +34,7 @@ import pytest
 @pytest.fixture(autouse=True)
 def no_network(monkeypatch):
     monkeypatch.setattr(p4, "GONE", lambda url: False)
+    monkeypatch.setattr(p4, "PAGE_SAYS", lambda url: (None, [], False))
 
 
 def test_pick_drops_a_closed_post(monkeypatch):
@@ -162,15 +163,68 @@ def test_play6_check_sends_desc_and_days_ago():
     assert seen["sort_order"] == "desc" and seen["days_ago"] == 45
 
 
+def test_a_republished_post_is_kept_and_shown(monkeypatch):
+    monkeypatch.setattr(p4, "PAGE_SAYS", lambda url: ("2026-12-01", [], True))  # 8 days before TODAY, under stale_days
+    got = p4.pick([job("Acme", "acme.com", "2026-08-01")], CFG, TODAY)
+    assert [(t["signal_date"], t["days_live"], t["shown_date"]) for t in got] == [("2026-08-01", 130, "2026-12-01")]
+    show = lambda d, **kw: cli.review([{**got[0], "email_verified": "valid", "flags": "", "shown_date": d}], [], cfg={"stale_days": 60, **kw}, today=TODAY)
+    assert "2026-12-01, 8 days ago, UNDER your 60-day line" in show("2026-12-01") and "READ FIRST" in show("2026-12-01")
+    assert "70 days ago. The opener" in show("2026-09-30")          # later than hirebase, still past the line
+    for same in ("2026-08-01", None):
+        assert "page shows" not in show(same) and "READY" in show(same)
+    assert "you place: Go engineers. Turned down: defense" in show(None, statement={"who_we_place": "Go engineers", "turn_down": "defense"})
+
+
+def test_post_date_needs_one_real_date(monkeypatch):
+    from hiring_signals import companies
+
+    class Resp:
+        def __init__(self, body): self.body = body
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def geturl(self): return "https://jobs.example/1"
+        def read(self, n=None): return self.body.encode()
+    one = '{"datePosted": "2026-10-16T14:41:34.578Z"}'
+    for body, want in ((one, "2026-10-16"), (one + one, "2026-10-16"), (one + '{"datePosted":"2026-11-01"}', None), ('{"datePosted":"2026-99-99"}', None), ("<p>x", None)):
+        companies._post.cache_clear()
+        monkeypatch.setattr(companies.urllib.request, "urlopen", lambda req, timeout=10, b=body: Resp(b))
+        assert companies.post_page("https://jobs.example/1") == (want, [], True)
+        assert companies.post_gone("https://jobs.example/1") is False
+
+
+def test_review_prints_flags_limits_and_errors():
+    row = {"company": "Acme", "domain": "acme.com", "email": "a@acme.com", "email_verified": "valid", "flags": "", "opener": "Hi",
+           "description": "<p>Build APIs.</p><p>Applicants must be U.S. persons under export control rules.</p>"}
+    out = cli.review([row, {**row, "flags": "no_email", "description": "We persevere; focus on users."}],
+                     [{"kind": "call", "tool": "x.y.z", "usd": 0.01}, {"kind": "row_error", "domain": "b.com", "error": "503"}])
+    assert "READ FIRST" in out and "NOT READY" in out and "CSV flags no_email" in out and "CSV flags none" in out and out.count("post says") == 1 and "U.S. persons" in out
+    assert "x.y.z $0.0100" in out and "b.com 503" in out and "cost nothing" not in out
+    assert "cost nothing this time: x.y.z" in cli.review([], [{"kind": "call", "tool": "x.y.z", "usd": 0.0}])
+    call = {"kind": "call", "tool": "x.y.z", "usd": 0.0, "call_id": "c1"}
+    assert "replayed, not fresh: x.y.z" in cli.review([], [call], [call]) and "replayed" not in cli.review([], [call], [{**call, "call_id": "c2"}])
+
+
+def test_limits_reads_page_json_and_skips_equal_opportunity_lines():
+    from hiring_signals.companies import limits
+    assert limits(r'"<li>Employment is contingent upon the applicant being a <strong>U.S. person</strong> as defined by law. </li>\u003cp\u003eBuild APIs.') == ["Employment is contingent upon the applicant being a U.S. person as defined by law."]
+    assert limits("We hire without regard to race or citizenship. Our military customers love us.") == []
+    assert limits("<p>Will you now or in the future require sponsorship?*</p>") == []  # an application-form question
+    assert limits(None) == []
+
+
 def test_post_gone_on_greenhouse_redirect(monkeypatch):
     from hiring_signals import companies
 
     class Resp:
         def __init__(self, url):
             self.url = url
+        def __enter__(self):
+            return self
+        def __exit__(self, *a):
+            return False
         def geturl(self):
             return self.url
-    companies.post_gone.cache_clear()
+    companies._post.cache_clear()
     monkeypatch.setattr(companies.urllib.request, "urlopen", lambda req, timeout=10: Resp("https://boards.greenhouse.io/acme?error=true"))
     assert companies.post_gone("https://boards.greenhouse.io/acme/jobs/1") is True
     monkeypatch.setattr(companies.urllib.request, "urlopen", lambda req, timeout=10: Resp("https://apply.workable.com/oops"))

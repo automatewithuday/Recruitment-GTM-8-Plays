@@ -26,6 +26,10 @@ domain, oldest posting.
 
 **Read in the CSV.** `signal` says how many days the post has been live; `evidence_url` is the post itself:
 open it before sending. `role` is the posted title as hirebase has it.
+**Read in the run's output.** A `page shows` line means the reader sees a newer date than the opener's day count.
+Say how many days they see, and call it a likely repost, not a fact. When that count is under `{stale_days}`, the row
+is on hold until the owner checks the opening is old. Otherwise suggest a reworded opener for that row; the CSV stays
+as it is. The run read the page already: don't look the dates up again.
 
 **Cadence.** Wednesday (`/week wed`), before plays 5 and 6.
 

@@ -25,6 +25,7 @@ ROW_USD = 0.00175  # ledger 2026-12-27 (play 3 fix): hirebase is 1 credit a row,
 OWN_ROWS = 5  # own list: oldest few postings at one domain
 OWN_USD = OWN_ROWS * ROW_USD  # per own-list domain
 GONE = companies.post_gone  # free liveness check on the post itself; tests swap it out
+PAGE_SAYS = companies.post_page  # the date and hiring limits on the post's page, same free GET
 
 
 def estimate(cfg: dict) -> float:
@@ -100,6 +101,7 @@ def pick(jobs: list[dict], cfg: dict, today: date) -> list[dict]:
         t = target(j, today)
         if t["domain"] in out or t["domain"] in cfg.get("skip", ()) or GONE(t["evidence_url"]):
             continue
+        t["shown_date"], t["limits"], t["page_read"] = PAGE_SAYS(t["evidence_url"])  # never a filter: a republished post is still an old opening
         out[t["domain"]] = t
         if len(out) >= cfg["max_companies"]:
             break
@@ -146,5 +148,6 @@ def check(domain: str, cfg: dict, call, budget, today: date) -> dict | None:
             if GONE(t["evidence_url"]):
                 continue
             t["domain"] = domain
+            t["shown_date"], t["limits"], t["page_read"] = PAGE_SAYS(t["evidence_url"])
             return t
     return None

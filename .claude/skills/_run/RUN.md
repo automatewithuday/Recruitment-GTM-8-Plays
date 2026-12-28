@@ -15,6 +15,15 @@ campaign.json, the ICP and the count of logged errors in the last 7 days.
 2. Dry run first and show the line it prints (the search body and the worst-case cost):
    `uv run hiring-signals playN campaign.json --budget 0 [--max N] [--companies FILE]`
 3. If the worst case is over $1, ask before spending. Then run with `--budget <cap> --yes`.
+   The run prints every row with its flags, any line in the post that limits who can be hired (`post says`), the
+   spend per tool, the calls treg replayed and the errors. Steps 4 and 5 are done from that output (play 7 prints
+   its count only), so nothing needs a second lookup: don't print the CSV, run `tools`, or open the play's code,
+   `campaign.json`, the log, `rows.json` or `targets.json` unless a printed line needs explaining.
+   The free check and the dry run go in one command.
+   Open the reply with how many rows are ready to load as written, and give each row one action: load, fix then load,
+   or hold. A `READ FIRST` row is never ready as written, but it is not a flag: the flags column shows what the CSV has.
+   Say so when a role is a stretch for what the agency places. When a row is on hold, end by offering to look for a
+   replacement with what is left under the cap.
 4. Read `runs/<slug>-pN-<date>/plays.csv` and show the rows as a table: company, signal, contact, title, email,
    verdict, flags, opener. Call out every row with a flag: `off_domain`, `invalid`, `catch_all`, `unknown`,
    `provider`, `unverified` (the email did not verify as `valid`), `no_contact`, `no_email`, `phone_error`,

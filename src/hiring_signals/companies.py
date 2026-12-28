@@ -1,7 +1,9 @@
 """Shared company helpers: domain hygiene, one company's jobs, growth lists."""
+import html
 import re
 import urllib.error
 import urllib.request
+from datetime import date
 from functools import lru_cache
 from urllib.parse import urlparse
 
@@ -23,21 +25,52 @@ def domain(link: str | None) -> str:
     return host.removeprefix("www.").strip("/")
 
 
+# who may hold the job: a line in the post that can rule out an agency's candidates. Printed to read, never a filter.
+_LIMITS = re.compile(r"\bu\.?s\.? (?:persons?|citizens?)\b|citizenship|clearance|export[- ]control|\bitar\b|sponsorship|no agencies", re.I)
+_EEO = re.compile(r"regard|discriminat|equal opportunity|e-verify", re.I)  # every US post lists citizenship in its equal-opportunity line
+
+
+def limits(text: str | None) -> list[str]:
+    text = html.unescape(html.unescape((text or "").replace("\\u003c", "<").replace("\\u003e", ">").replace("\\u0026", "&").replace("\\n", "\n")))
+    text = re.sub(r"</?(?:strong|b|em|i|span|a|u)\b[^>]*>", "", text)
+    lines = (re.sub(r"\s+", " ", x).strip() for x in re.split(r"<[^>]*>|\n+|(?<=[a-z)][.!?])\s+(?=[A-Z])", text))
+    return list(dict.fromkeys(x[:220] for x in lines if 12 < len(x) < 600 and _LIMITS.search(x) and not _EEO.search(x) and x[0] != "{" and "?" not in x[-3:]))[:3]
+
+
 @lru_cache(maxsize=None)
-def post_gone(url: str | None) -> bool:
-    """True only when the job system answers 404 or 410 for the post (Lever, Ashby and Greenhouse do once a post
-    closes: 1 of 12 play 4 rows on 2026-12-27). A block, a timeout or any other answer counts as live: the check is
-    free and must never drop a real row."""
+def _post(url: str | None) -> tuple[bool, str | None, list[str], bool]:
+    """One free GET on a post: (closed, the YYYY-MM-DD date the page shows, the lines limiting who can be hired, the page was read). Closed
+    only on a 404 or 410 (Lever, Ashby and Greenhouse once a post closes: 1 of 12 play 4 rows on 2026-12-27) or a
+    closed-post redirect. A block, a timeout or any other answer counts as live: the check is free and must never drop a real row."""
     if not url:
-        return False
+        return False, None, [], False
     try:
-        resp = urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=10)
-        final = (resp.geturl() or "").lower()
-        return "error=true" in final or final.rstrip("/").endswith("/oops")  # Greenhouse and apply.workable.com redirect a closed post with a 200 (2026-12-27)
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=10) as resp:
+            final = (resp.geturl() or "").lower()
+            if "error=true" in final or final.rstrip("/").endswith("/oops"):  # Greenhouse and apply.workable.com redirect a closed post with a 200 (2026-12-27)
+                return True, None, [], True
+            page = resp.read(3_000_000).decode("utf-8", "replace")
     except urllib.error.HTTPError as e:
-        return e.code in (404, 410)
+        return e.code in (404, 410), None, [], False
     except Exception:
-        return False
+        return False, None, [], False
+    dates = set(re.findall(r'"datePosted"\s*:\s*"(\d{4}-\d{2}-\d{2})', page))
+    try:  # two dates means a list of jobs, not this post
+        shown = date.fromisoformat(dates.pop()).isoformat() if len(dates) == 1 else None
+    except ValueError:
+        shown = None
+    return False, shown, limits(page), True
+
+
+def post_gone(url: str | None) -> bool:
+    return _post(url)[0]
+
+
+def post_page(url: str | None) -> tuple[str | None, list[str], bool]:
+    """(date the page shows, its limits, whether the page was read). The date was later than hirebase's on 5 of the 10 posts that stated one
+    (2026-12-28): hirebase keeps the day the job was created, the page the day it was last republished. hirebase's
+    description is cut short, so a limit such as "must be a U.S. person" is often only on the page."""
+    return _post(url)[1:]
 
 
 def is_ats(d: str) -> bool:
