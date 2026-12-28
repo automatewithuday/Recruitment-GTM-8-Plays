@@ -106,4 +106,24 @@ def run(cfg: dict, budget, call, today: date) -> list[dict]:
         w = csv.DictWriter(f, fieldnames=COLUMNS, extrasaction="ignore")
         w.writeheader()
         w.writerows(bench + top)
+    report(cfg, bench, scored, top, floor)
     return top
+
+
+def report(cfg: dict, bench: list[dict], scored: list[dict], top: list[dict], floor: int) -> None:
+    """All the reply needs, printed once: the rows added, the near misses, how the pull became the shortlist, the bench."""
+    def line(r):
+        return (f"{r.get('name')} · {r.get('title')} · {r.get('company') or '-'} · {r.get('location') or '-'} · "
+                f"{r.get('years_in_role') or '?'}y in role · score {r.get('score')} · {r.get('linkedin_url')}\n     {r.get('reason')}")
+    for i, r in enumerate(top, 1):
+        print(f"{i}. {line(r)}")
+    near = [r for r in scored if floor and r.get("score") == floor - 1][:3]
+    if near:
+        print(f"just under your cutoff of {floor}, not added:")
+        for r in near:
+            print(f"  - {line(r)}")
+    print(f"asked for {cfg['limit']} profiles: {len(scored)} new (the rest were already on the bench, or the search returned fewer), "
+          f"{sum((r.get('score') or 0) >= max(floor, 1) for r in scored)} scored {max(floor, 1)} or more, {len(top)} added")
+    rows = bench + top
+    print(f"bench now: {len(rows)} people, {sum((r.get('agreed') or '').strip().lower() in ('y', 'yes', 'true', '1') for r in rows)} agreed. "
+          "Scores read a short profile extract, not the full profile")

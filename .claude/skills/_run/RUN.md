@@ -16,10 +16,13 @@ campaign.json, the ICP and the count of logged errors in the last 7 days.
    `uv run hiring-signals playN campaign.json --budget 0 [--max N] [--companies FILE]`
 3. If the worst case is over $1, ask before spending. Then run with `--budget <cap> --yes`.
    The run prints every row with its flags, any line in the post that limits who can be hired (`post says`), the
-   spend per tool, the calls treg replayed and the errors. Steps 4 and 5 are done from that output (play 7 prints
-   its count only), so nothing needs a second lookup: don't print the CSV, run `tools`, or open the play's code,
+   spend per tool, the calls treg replayed and the errors. Steps 4 and 5 are done from that output, so
+   nothing needs a second lookup: `spent` is what treg charged, not an estimate. Don't print the CSV, run `tools`, or open the play's code,
    `campaign.json`, the log, `rows.json` or `targets.json` unless a printed line needs explaining.
    The free check and the dry run go in one command.
+   **One look outside** (plays 2, 3, 5 and 8, free): the data providers lag, so before calling a row load, fix or hold,
+   check what its skill file lists under "Look outside". Do all of it for all rows side by side in one turn, then write
+   the reply. If something can't be confirmed, say so in the reply; don't chase it for a second turn.
    Open the reply with how many rows are ready to load as written, and give each row one action: load, fix then load,
    or hold. A `READ FIRST` row is never ready as written, but it is not a flag: the flags column shows what the CSV has.
    Say so when a role is a stretch for what the agency places. When a row is on hold, end by offering to look for a

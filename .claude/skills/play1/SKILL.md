@@ -31,6 +31,10 @@ snapshots; with one it says so and returns nothing. Own list: PredictLeads `leav
 `leader_titles` spells it. Departures older than `max_departure_days` (60) are dropped. When a C-level left, or
 the company is under `ceo_under_employees` (100), the executives come first on the ladder. The opener has no `{offer}`.
 
+**Read in the run's output.** It names every leader it looked up who has not left, with what Apollo says today, and how many
+it did not look up. That is the whole story of an empty run: give each person a line with the result and the action,
+then offer to check more, first as many as fit in what is left of the cap. Don't open the code or repeat the lookups.
+
 **Cadence.** Monday (`/week mon`). Watchlist monthly.
 
 Run procedure: follow `.claude/skills/_run/RUN.md`.

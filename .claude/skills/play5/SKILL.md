@@ -31,6 +31,10 @@ first live one and the opener names it. Contacts are `executive_titles` only (fo
 the general ladder, so `no_contact` rows are expected. The opener has no `{offer}`. Rejected companies land in
 `runs/rejects.csv` and are skipped for `reject_days`.
 
+**Look outside.** Per row, one web search for the pitched role at the company: does the post pay a salary (equity-only
+roles carry no fee), and does anyone recruit there? LinkedIn blocks a direct read, so use a public copy of the post.
+Read the opener aloud: a pasted-in long job title gets a shorter one in your suggested wording.
+
 **Cadence.** Wednesday (`/week wed`).
 
 Run procedure: follow `.claude/skills/_run/RUN.md`.

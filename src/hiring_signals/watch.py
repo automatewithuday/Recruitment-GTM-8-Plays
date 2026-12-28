@@ -162,18 +162,21 @@ def departures(prev: list[dict], cur: list[dict], watched: set[str] | None = Non
 
 
 def confirm(cand: dict, call, budget) -> dict | None:
-    """apollo.people.enrich by id: the person's employer today, full name and LinkedIn. None when still at the company."""
+    """apollo.people.enrich by id: the person's employer today, full name and LinkedIn. None when still at the company;
+    `cand["answer"]` then says what Apollo answered, for the run's printout."""
     budget.add(CONFIRM_USD)
     data, usd = call(APOLLO_ENRICH, params={"id": cand["apollo_id"]}, method="POST")
     budget.spent -= CONFIRM_USD - usd
     p = data.get("person") or {}
     if not p:
+        cand["answer"] = "Apollo has no answer: unknown"
         return None  # an empty answer proves nothing; never a departure
     org = p.get("organization") or {}
     now_domain = companies.domain(org.get("primary_domain") or org.get("website_url"))
     same_domain = bool(now_domain) and now_domain == cand["domain"]
     same_name = bool(org.get("name")) and norm_name(org["name"]) == norm_name(cand["company"])  # alias domains: getacme.com vs acme.com
     if same_domain or same_name:
+        cand["answer"] = f"{p.get('name') or cand.get('first_name', '')}, {p.get('title') or 'no title'}: still there today"
         return None
     want = norm_name(cand.get("company"))
     old = next((j for j in p.get("employment_history") or [] if norm_name(j.get("organization_name")) == want and j.get("end_date")), {})

@@ -33,6 +33,11 @@ runs `import-shortlist` first.
 the top agreed row anonymised and the opener names it; `candidates` shows the top 3. Contacts come from
 `leader_titles` first, then the executives only (never Head of Talent or IT Director).
 
+**Look outside.** Per row, one web search for the company's current CEO with this year in it (an `off_domain` CEO is often an investor
+or the last one; a dated company announcement beats a profile without a date) and one GET of its careers page: the opener
+says the role is not posted. The run's `candidate` line names who the opener offers: say who it is, hold the row if they
+don't look like a real person who agreed, and suggest wording when the bench note is pasted in whole.
+
 **Cadence.** Friday (`/week fri`). Run play 3 earlier in the month: both draw on the same growth list.
 
 Run procedure: follow `.claude/skills/_run/RUN.md`.

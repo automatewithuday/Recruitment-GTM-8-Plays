@@ -67,7 +67,7 @@ def _parse(tool: str, out: str, r, t0: int) -> tuple[dict, float]:
         raise TregError(f"{tool}: {data['error']}")
     inner = (data.get("_treg") or {}) if isinstance(data, dict) else {}  # route variant rides in a header only, not here
     notes = {k: inner[k] for k in ("incomplete", "ignored_filters", "strict_filtered") if inner.get(k)}
-    if notes:
+    if set(notes) - {"strict_filtered"} or (notes.get("strict_filtered") or {}).get("removed"):  # "removed 0" is no news; the log keeps every note
         print(f"treg {tool}: " + " ".join(f"{k}={v}" for k, v in notes.items()), file=sys.stderr)
     log.event("call", tool=tool, status=status, usd=usd, call_id=last_call_id, ms=log.now_ms() - t0, **({"notes": notes} if notes else {}))
     return data, usd

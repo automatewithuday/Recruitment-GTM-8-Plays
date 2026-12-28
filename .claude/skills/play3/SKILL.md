@@ -28,6 +28,9 @@ screened companies qualifies, $0.02 a screened company. Own list: CompanyEnrich 
 find a single open role": what the two checks prove. The opener has no `{offer}`. Rejected companies sit in
 `runs/rejects.csv` and are skipped for `reject_days`, so a monthly run screens 7 new companies per target.
 
+**Look outside.** Per row, one web search for the company's current CEO (a new CEO in the last months beats the CSV's
+contact, and a `no_contact` row gets its name this way) and one GET of its careers page: the opener says there is no open role.
+
 **Cadence.** Monthly, by hand: about 180 companies match the ICP in total, so a weekly run re-screens the same
 rejects. Run it before play 8 in the month: both draw on the same growth list.
 

@@ -73,6 +73,28 @@ def post_page(url: str | None) -> tuple[str | None, list[str], bool]:
     return _post(url)[1:]
 
 
+@lru_cache(maxsize=None)
+def site(d: str) -> tuple[str, str]:
+    """One free GET on a domain's home page: (the domain it lands on, the page's title). ('', '') when it does not answer.
+    Says whose domain an off_domain email sits on: a redirect to the company's own site, or another firm."""
+    try:
+        with urllib.request.urlopen(urllib.request.Request(f"https://{d}", headers={"User-Agent": "Mozilla/5.0"}), timeout=10) as resp:
+            page = resp.read(300_000).decode("utf-8", "replace")
+            m = re.search(r"<title[^>]*>(.*?)</title>", page, re.S | re.I)
+            return domain(resp.geturl()), re.sub(r"\s+", " ", html.unescape(m.group(1))).strip()[:100] if m else ""
+    except Exception:
+        return "", ""
+
+
+def unmangle(text: str | None) -> str:
+    """UTF-8 that a provider decoded as Windows-1252 ('â€”' for a dash), put back. Anything else comes back unchanged."""
+    text = text or ""
+    try:
+        return text.encode("cp1252").decode("utf-8")
+    except UnicodeError:
+        return text
+
+
 def is_ats(d: str) -> bool:
     return d in ATS_DOMAINS or any(d.endswith("." + a) for a in ATS_DOMAINS)
 
@@ -172,7 +194,8 @@ def growth_list(cfg: dict, call, budget, size: int = 100, skip=frozenset()) -> l
          "headcountGrowth": {"min": cfg["growth_pct"], "timespan": f"{cfg.get('growth_months', 6)}months"},
          "type": {"exclude": ["Government Agency", "Nonprofit", "Educational", "Self-Employed", "Self-Owned"]}}
     budget.add(size * GROWTH_ROW_USD)
-    data, _ = call("icypeas.companies.search", body={"query": q, "pagination": {"size": size}})
+    data, usd = call("icypeas.companies.search", body={"query": q, "pagination": {"size": size}})
+    budget.spent -= size * GROWTH_ROW_USD - usd  # settle the reservation: a replay is free, a short page costs less
     out = []
     for c in data.get("leads") or []:
         d = domain(c.get("website"))

@@ -57,8 +57,9 @@ def find(cfg: dict, call, budget, today: date) -> list[dict]:
     prev, cur = watch.read_csv(snaps[-2]), watch.read_csv(snaps[-1])
     since, until = snaps[-2].stem.removeprefix("leaders-"), snaps[-1].stem.removeprefix("leaders-")
     cos = {c["domain"]: c for c in watch.read_csv(watch.companies_path())}
-    out, done, confirms = [], set(), 0
-    for c in watch.departures(prev, cur, watched=set(cos) or None):
+    out, done, confirms, still, old = [], set(), 0, [], 0
+    gone = [c for c in watch.departures(prev, cur, watched=set(cos) or None) if c["domain"] not in cfg.get("skip", ())]
+    for c in gone:
         if c["domain"] in cfg.get("skip", ()) or c["domain"] in done:
             continue
         if confirms >= CANDIDATES_PER_TARGET * cfg["max_companies"]:
@@ -67,6 +68,7 @@ def find(cfg: dict, call, budget, today: date) -> list[dict]:
             confirms += 1
             got = watch.confirm(c, call, budget)
             if not got:
+                still.append(f"{c['company']}: {c.get('answer') or 'not confirmed as gone'} (in the older snapshot: {c['first_name']}, {c['title']})")
                 continue
             co = cos.get(c["domain"], {})
             titles, size = _ladder(c["domain"], cfg, call, budget, known=co.get("headcount"), left_title=c["title"])
@@ -82,6 +84,7 @@ def find(cfg: dict, call, budget, today: date) -> list[dict]:
         left = got.get("left_date") or ""
         limit = cfg.get("max_departure_days")
         if left and limit and (today - datetime.strptime(left, "%Y-%m-%d").date()).days > limit:
+            old += 1
             continue  # Apollo noticed it this week; the person left months ago (41 of 249 rows last refreshed before December)
         done.add(c["domain"])
         when = f"left on {left}" if left else f"left between {since} and {until}"
@@ -91,6 +94,12 @@ def find(cfg: dict, call, budget, today: date) -> list[dict]:
                     "left_name": got["left_name"], "contact_titles": titles})
         if len(out) >= cfg["max_companies"]:
             break
+    print(f"{len(gone)} leaders are in the {since} snapshot and missing from {until}; {confirms} looked up on Apollo ({CANDIDATES_PER_TARGET} per company asked for), {len(out)} left recently" + (f", {old} left more than {limit} days ago" if old else ""))
+    if still:
+        print("  not a departure, so nobody to pitch there:\n" + "\n".join(f"  - {x}" for x in still))
+    if left := len(gone) - confirms:
+        print(f"  {left} not looked up. The next snapshot is compared with {until}, so they drop out of view. To check more today, delete this run's targets.json and "
+              f"rerun with a higher --max: ${watch.CONFIRM_USD} each, the ones above replay free")
     return out
 
 

@@ -44,6 +44,11 @@ def review(rows: list[dict], events: list[dict], earlier: list[dict] = (), cfg: 
             days = (today - date.fromisoformat(shown)).days
             under = f", UNDER your {stale}-day line" if stale and days < stale else ""
             notes.append(f"   page shows {shown}, {days} days ago{under}. The opener's count comes from hirebase, which dates the job {dated}: likely a repost, the page does not say so")
+        if "off_domain" in str(r.get("flags")) and "@" in (r.get("email") or ""):
+            d = r["email"].split("@")[1]
+            lands, title = companies.site(d)
+            notes.append(f"   email at   {d}: " + (f"redirects to {lands}, the company's own site; the address itself is not verified" if lands == r.get("domain") and d != lands
+                         else f"another site, titled {title!r}" if title else "its site gave no title"))
         notes += [f"   post says  {x}" for x in r.get("limits") or companies.limits(r.get("description"))]
         valid = r.get("email_verified") == "valid" and not r.get("flags")
         status = "NOT READY" if not valid else "READ FIRST" if notes else "READY"  # ours; the CSV's own flags are on the email line
@@ -53,6 +58,8 @@ def review(rows: list[dict], events: list[dict], earlier: list[dict] = (), cfg: 
                 f"   email      {r.get('email') or '-'} · {r.get('email_verified') or '-'} · CSV flags {r.get('flags') or 'none'} · phone {r.get('phone') or '-'}",
                 f"   opener     {r.get('opener')}",
                 f"   evidence   {r.get('evidence_url') or '-'}{' (page opened, still up)' if r.get('page_read') else ''}"]
+        if r.get("candidate_who"):
+            out.append(f"   candidate  {r['candidate_who']} (for you only: the opener keeps them anonymous)")
         out += notes
     if rows:
         out.append(f"\nagreed candidates that fit: {', '.join(str(r.get('candidates_ready') or 0) for r in rows)}")
@@ -98,6 +105,10 @@ def run_one(n: int, a, cfg_all: dict, call=treg.call, today: date | None = None)
     except BudgetExceeded as e:
         print(f"stopped: {e}", file=sys.stderr)
         log.event("run", budget=a.budget, est=round(est, 4), spent=round(budget.spent, 4), stopped="budget")
+        if n != 7:
+            events = log.read()
+            print(review(getattr(e, "rows", []), events[before:], events[:before], {**cfg, "statement": (cfg_all.get("icp") or {}).get("statement")}, today))
+            print("the cap stopped this run: a row flagged budget is unfinished, and a rerun today finishes it (finished calls replay free)")
         return 2
     except treg.TregError as e:  # a provider failure outside the row loop (play 7, a watch call): the week goes on
         print(f"stopped: {str(e)[:300]}", file=sys.stderr)
@@ -107,9 +118,8 @@ def run_one(n: int, a, cfg_all: dict, call=treg.call, today: date | None = None)
     tag = "" if n == 7 else f"-{(today or date.today()):%Y-%m-%d}" + (f"-{cfg['list_name']}" if cfg.get("list_name") else "")
     out = f"runs/{cfg['slug']}-p{n}{tag}/" + ("candidates.csv" if n == 7 else "plays.csv")
     print(f"{len(rows)} rows · spent ${budget.spent:.4f} of ${a.budget:.2f} · {out}")
-    if n != 7:  # play 7 returns a bench, not rows to pitch
-        events = log.read()
-        print(review(rows, events[before:], events[:before], {**cfg, "statement": (cfg_all.get("icp") or {}).get("statement")}, today))
+    events = log.read()  # play 7 printed its own rows: here only its spend, replays and errors
+    print(review([] if n == 7 else rows, events[before:], events[:before], {**cfg, "statement": (cfg_all.get("icp") or {}).get("statement")}, today))
     return 0
 
 

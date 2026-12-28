@@ -38,6 +38,10 @@ location, years_in_role, score, reason). Rows already in the file are kept as th
 person already listed is never pulled or scored again. Say how many rows the file holds and how many are
 agreed. Never mark `agreed`: the agency does, after speaking to each person.
 
+**Read in the run's output.** It prints the rows it added, the near misses under the cutoff, how the pull became the
+shortlist, the bench count and the spend. Write the table from that; don't open the CSV, the JSON or the code. Say who to
+call first and what to ask each person (a skill the extract doesn't show, a title only months old).
+
 **Cadence.** Monthly, by hand: the same query returns mostly the same 100 people each week.
 
 Run procedure: follow `.claude/skills/_run/RUN.md` (steps 2, 3, 5 and 6 apply; the table is the one above).

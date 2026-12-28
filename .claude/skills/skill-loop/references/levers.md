@@ -54,3 +54,5 @@ When an agent fixes the same thing by hand each run (an off-size crop, a wrong d
 
 ## What worked on your skills
 Add one line per finished loop, with the number.
+- 2026-12-28, play 4: the run prints the row review itself. 84 s to 46 s, $0.59 to $0.41; judges split after two losses.
+- 2026-12-28, plays 1, 2, 3, 5, 7, 8 in one shared change: an empty, capped or count-only run explains itself, the spend line is the real charge, and outside checks are bundled into one turn. 27% cheaper, 24% faster; one run each. Pay for live data once, then every benchmark run that day replays it free.

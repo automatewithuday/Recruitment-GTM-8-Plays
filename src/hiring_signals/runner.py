@@ -251,6 +251,7 @@ def run(play, cfg: dict, budget, call, today: date | None = None, companies: lis
             print(f"{t['domain']}: {str(e)[:160]}", file=sys.stderr)
             log.event("row_error", domain=t["domain"], error=str(e)[:300])
         except BudgetExceeded as e:
+            e.rows = rows  # the caller prints what was finished before the cap
             row["flags"].append("budget")
             log.event("budget", domain=t["domain"], spent=round(budget.spent, 4), error=str(e))
             rows.append(_finish(row, cfg))
@@ -268,6 +269,8 @@ def _finish(row: dict, cfg: dict) -> dict:
     row["candidates_ready"] = len(fit)
     row["candidates"] = " | ".join(anonymised(r) for r in fit[:3])
     row["candidate"] = anonymised(fit[0]) if fit else ""  # the top agreed fit, for an opener that names one person (play 8)
+    if fit and "{candidate}" in cfg.get("opener", ""):  # for the owner's eyes: printed by the run, not a CSV column, never in the opener
+        row["candidate_who"] = f"{fit[0].get('name')}, {fit[0].get('company')}, {fit[0].get('linkedin_url')}"
     row["opener"] = spine.opener(row, cfg)
     row["flags"] = ";".join(row["flags"])
     return row

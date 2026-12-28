@@ -29,6 +29,9 @@ start month. The email step retries by name and domain when the first lookup lan
 domain; an `off_domain` flag means that retry also failed. `candidates_ready` counts agreed rows for
 `{talent_role}`; the offer line names that role.
 
+**Look outside.** One web search per row, contact name + company + title: is this person really new in the seat? A
+leader who already held it earlier, with only a word added to the title, is on hold: "congrats on the new role" is false.
+
 **Cadence.** Monday (`/week mon`).
 
 Run procedure: follow `.claude/skills/_run/RUN.md`.
