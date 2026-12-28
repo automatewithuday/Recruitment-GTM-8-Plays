@@ -283,6 +283,36 @@ def test_email_retries_by_name_when_linkedin_lands_on_old_employer():
     assert spine.email("newco.com", who, still_old, Budget(1))["email_verified"] == "off_domain"
 
 
+def test_email_find_then_verify_are_two_calls_free_tier_shaped():
+    seen = []
+
+    def call(tool, params=None, body=None, headers=None):
+        seen.append((tool.split(":")[0], headers or {}))
+        if tool.startswith("treg.people.email.find"):
+            return {"output": {"email": "ada@acme.com", "verified": True}, "_treg": {"domain_match": True, "outcome": "hit"}}, 0.0
+        return {"output": {"valid": False, "status": "catch_all"}}, 0.0
+
+    b = Budget(1)
+    got = spine.email("acme.com", {"contact_name": "Ada L", "linkedin_url": "https://www.linkedin.com/in/ada"}, call, b)
+    assert got == {"email": "ada@acme.com", "email_verified": "catch_all"}  # the finder's own `verified` flag is not a verdict
+    assert [t for t, _ in seen] == ["treg.people.email.find", "treg.people.email.verify"]
+    assert "X-Treg-Route-Verify" not in seen[0][1]  # `:free` refuses it; the verify is its own call
+    assert b.spent == 0
+
+
+def test_email_verify_error_reads_unknown_and_off_domain_is_never_verified():
+    def call(tool, params=None, body=None, headers=None):
+        if tool.startswith("treg.people.email.verify"):
+            raise TregError("treg.people.email.verify: 503")
+        return {"output": {"email": "ada@acme.com"}, "_treg": {"domain_match": body.get("domain") == "acme.com"}}, 0.0
+
+    assert spine.verify("ada@acme.com", call, Budget(1)) == "unknown"
+    seen = []
+    off = lambda tool, params=None, body=None, headers=None: (seen.append(tool), ({"output": {"email": "x@other.com"}, "_treg": {"domain_match": False}}, 0.0))[1]
+    assert spine._find_email({"domain": "acme.com", "full_name": "A B"}, off, Budget(1))["email_verified"] == "off_domain"
+    assert len(seen) == 1
+
+
 def test_linkedin_url_normalises_handles_and_drops_web_pages():
     assert spine.linkedin_url("sparanjpye") == "https://www.linkedin.com/in/sparanjpye"
     assert spine.linkedin_url("linkedin.com/in/jane-doe") == "https://linkedin.com/in/jane-doe"

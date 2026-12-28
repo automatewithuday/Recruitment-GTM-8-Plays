@@ -7,11 +7,14 @@ from pathlib import Path
 from . import companies
 
 PERSON_CAP = 0.02   # USD ceiling per people.search call; free tiers usually answer first
-EMAIL_CAP = 0.05    # USD ceiling per email find, verification included
-# Flash+verify since 2026-12-23: the routes benchmark found the same people as Pro at a third of the cost per valid
-# email; X-Treg-Route-Verify keeps every address checked. `hiring-signals routes` re-measures this.
+EMAIL_CAP = 0.05    # USD ceiling per email find
+VERIFY_CAP = 0.01   # USD ceiling per email verify (about $0.0008 a call)
+# Flash since 2026-12-23: the routes benchmark found the same people as Pro at a third of the cost per valid email.
+# Since 2026-12-28 the find and the verify are two calls, so each runs on treg's free tier first (30 a day each,
+# `treg.FREE`): `:free` refuses X-Treg-Route-Verify. Only `valid` verdicts are sent to. `hiring-signals routes` re-measures.
 PEOPLE = "treg.people.search:flash"
 EMAIL = "treg.people.email.find:flash"
+VERIFY = "treg.people.email.verify"
 PHONE = "treg.people.phone.find:flash"
 PHONE_CAP = 0.06    # USD ceiling per phone find; only rows with a valid email, only when campaign.json phones_on_best is true
 
@@ -72,16 +75,29 @@ def person(domain: str, titles: list[str], call, budget, company: str | None = N
 
 def _find_email(body: dict, call, budget) -> dict:
     budget.add(EMAIL_CAP)
-    data, usd = call(EMAIL, body=body,
-                     headers={"X-Treg-Route-Max-Cost": EMAIL_CAP, "X-Treg-Route-Verify": "true", "X-Treg-Route-Domain-Match": "strict"})
+    data, usd = call(EMAIL, body=body, headers={"X-Treg-Route-Max-Cost": EMAIL_CAP, "X-Treg-Route-Domain-Match": "strict"})
     budget.spent -= EMAIL_CAP - usd
     out = data.get("output") or {}
     tr = data.get("_treg") or {}
-    ver = tr.get("verification") or {}
-    verdict = ver.get("verdict") or ("provider" if out.get("verified") else "")
     if out.get("email") and (tr.get("domain_match") is False or tr.get("outcome") == "weak"):
-        verdict = "off_domain"  # the finder's best answer sits on another company's domain: read before sending
-    return {"email": out.get("email"), "email_verified": verdict}
+        return {"email": out["email"], "email_verified": "off_domain"}  # the finder's best answer sits on another company's domain: read before sending, never verified
+    verdict = (tr.get("verification") or {}).get("verdict")  # a find that came back checked (Pro, or the old verify header) needs no second call
+    if out.get("email") and not verdict:
+        verdict = verify(out["email"], call, budget)
+    return {"email": out.get("email"), "email_verified": verdict or ""}
+
+
+def verify(address: str, call, budget) -> str:
+    """valid, invalid, catch_all or unknown for one address, through the routed verify (free tier first). unknown on an error."""
+    budget.add(VERIFY_CAP)
+    try:
+        data, usd = call(VERIFY, body={"email": address}, headers={"X-Treg-Route-Max-Cost": VERIFY_CAP})
+    except Exception:
+        budget.spent -= VERIFY_CAP
+        return "unknown"
+    budget.spent -= VERIFY_CAP - usd
+    out = data.get("output") or {}
+    return out.get("status") or ("valid" if out.get("valid") else "unknown")
 
 
 def email(domain: str, who: dict, call, budget) -> dict:

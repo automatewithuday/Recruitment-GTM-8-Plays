@@ -44,6 +44,7 @@ def summary(since: str | None = None) -> str:
         ms = f"{int(median(t['ms']))}" if t["ms"] else "-"
         out.append(f"{k:{w}}  {t['calls']:5}  {t['errors']:6}  ${t['usd']:7.4f}  {ms:>6}  {','.join(sorted(t['plays'], key=lambda p: (len(p), p)))}")
     out.append(f"{'total':{w}}  {sum(t['calls'] for _, t in rows):5}  {sum(t['errors'] for _, t in rows):6}  ${sum(t['usd'] for _, t in rows):7.4f}")
+    out += ["", by_day(since)]
     known = directory_ids()
     if known:
         seen = {base(k) for k, _ in rows if k != "?" and not k.startswith("claude ")}
@@ -51,6 +52,24 @@ def summary(since: str | None = None) -> str:
             out.append(f"not in {DIRECTORY}: {', '.join(missing)}  → add a row")
         if idle := sorted(known - seen):
             out.append(f"in {DIRECTORY}, not called{' since ' + since if since else ''}: {', '.join(idle)}")
+    return "\n".join(out)
+
+
+def by_day(since: str | None = None) -> str:
+    """Spend a day: paid calls and their total, free-tier calls, and how often a free quota ran out and the paid route ran."""
+    days: dict[str, dict] = defaultdict(lambda: {"paid": 0, "usd": 0.0, "free": 0, "free_out": 0})
+    for e in log.read(since, kinds=("call", "free_out")):
+        d = days[e["ts"][:10]]
+        if e["kind"] == "free_out":
+            d["free_out"] += 1
+        elif str(e.get("tool", "")).endswith(":free"):
+            d["free"] += 1
+        else:
+            d["paid"] += 1
+            d["usd"] += e.get("usd") or 0
+    out = ["day         paid calls    spend  free calls  free quota out"]
+    for day, d in sorted(days.items()):
+        out.append(f"{day}  {d['paid']:10}  ${d['usd']:7.4f}  {d['free']:10}  {d['free_out']:14}")
     return "\n".join(out)
 
 

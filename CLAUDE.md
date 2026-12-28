@@ -83,10 +83,13 @@ skipped for `reject_days` (60), so a run moves on to new companies.
   `invalid`, `no_contact`, `no_email`, `error` (a treg call failed for that row), `budget` (run stopped at the cap).
 - Python only through `uv run`. Secrets never printed. Tests: `uv run pytest -q`.
 - LLM steps (plays 6 and 7) run Sonnet through `claude -p`, `llm.MODEL`. No Haiku.
-- treg routes: person and email steps run `:flash` with `X-Treg-Route-Verify: true`
-  (`spine.PEOPLE`, `spine.EMAIL`), decided 2026-12-23 from the routes benchmark; play 7 runs
+- treg routes: person and email steps run `:flash` (`spine.PEOPLE`, `spine.EMAIL`), decided 2026-12-23 from the
+  routes benchmark; the email verify is its own call (`spine.verify`, `spine.VERIFY`) since 2026-12-28; play 7 runs
   `:flash` too. Only `valid` verdicts are sent to. `routes` is the one place Pro runs, to
   re-measure. `treg.py` sends an Idempotency-Key on every call; never add a retry that bypasses it.
+  Free tier (2026-12-28): routed ids in `treg.FREE` (people search, email find, email verify, company enrich) run
+  `:free` first (30 a day each, $0) and fall back to the paid route when the quota is out (`free_out` in the log).
+  `tools` prints spend a day. Run it after every play.
 - Price constants (`ROW_USD`, `*_CAP`) are reservations; every call settles to the charge treg
   reports. When a dry run and `treg balance` disagree, fix the constant from the ledger, and the row in `TOOLS.md`.
 - `TOOLS.md` is the directory: one row per tool per play (reserve, measured price, limits, quirks, verified date).

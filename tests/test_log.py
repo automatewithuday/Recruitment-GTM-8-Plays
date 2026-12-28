@@ -59,6 +59,19 @@ def test_tools_summary_groups_and_flags_drift(tmp_path, monkeypatch):
     assert "mystery.tool" in tools.errors() and "422 nope" in tools.errors()
 
 
+def test_tools_by_day_splits_free_and_paid():
+    log.context(play=5, slug="acme")
+    log.event("call", tool="treg.people.search:free", usd=0.0, status=200, ms=900)
+    log.event("call", tool="treg.people.search:free", usd=0.0, status=200, ms=900)
+    log.event("free_out", tool="treg.people.search", error="429 sponsored_refused")
+    log.event("call", tool="treg.people.search:flash", usd=0.002, status=200, ms=900)
+    out = tools.by_day()
+    assert "day         paid calls" in out
+    row = out.splitlines()[-1].split()
+    assert row[1:] == ["1", "$", "0.0020", "2", "1"] or row[1:] == ["1", "$0.0020", "2", "1"]
+    assert "free calls" in tools.summary()
+
+
 def test_tools_summary_without_log(tmp_path, monkeypatch):
     monkeypatch.setattr(tools, "DIRECTORY", tmp_path / "none.md")
     assert tools.summary() == "no treg calls logged yet"

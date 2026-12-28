@@ -27,6 +27,36 @@ def test_parses_json_line_and_charge(monkeypatch):
     assert len(key) == 1 and len(key[0].split(": ")[1]) == 32
 
 
+def test_free_tier_first_then_paid_when_quota_is_out(monkeypatch):
+    calls = []
+
+    def run(argv, **k):
+        calls.append(argv[3])
+        if argv[3].endswith(":free"):
+            return R(_line({"detail": {"error": "sponsored_refused", "message": "No more free calls until 00:00 UTC"}}, status=429, micro=0), rc=1)
+        return R(_line({"output": {"people": []}}, micro=2000))
+
+    monkeypatch.setattr(subprocess, "run", run)
+    data, usd = treg.call("treg.people.search:flash", body={"company_domain": "x.com", "title": "CTO", "limit": 3}, headers={"X-Treg-Route-Max-Cost": 0.02})
+    assert calls == ["treg.people.search:free", "treg.people.search:flash"] and usd == 0.002
+
+
+def test_free_tier_answers_at_zero(monkeypatch):
+    calls = []
+    monkeypatch.setattr(subprocess, "run", lambda argv, **k: (calls.append(argv[3]), R(_line({"output": {"employees": "51-200"}}, micro=0)))[1])
+    assert treg.call("treg.companies.enrich:flash", body={"domain": "x.com"}) == ({"output": {"employees": "51-200"}}, 0.0)
+    assert calls == ["treg.companies.enrich:free"]
+
+
+def test_free_tier_skipped_with_verify_header_big_pages_and_unlisted_tools(monkeypatch):
+    calls = []
+    monkeypatch.setattr(subprocess, "run", lambda argv, **k: (calls.append(argv[3]), R(_line({"output": {}}, micro=1000)))[1])
+    treg.call("treg.people.email.find:flash", body={"domain": "x.com", "full_name": "A B"}, headers={"X-Treg-Route-Verify": "true"})
+    treg.call("treg.people.search:flash", body={"q": "engineers", "limit": 100})
+    treg.call("hirebase.jobs.search", params={"q": "x"})
+    assert calls == ["treg.people.email.find:flash", "treg.people.search:flash", "hirebase.jobs.search"]
+
+
 def test_idempotency_key_stable_for_same_body_and_differs_otherwise():
     a = treg._key("treg.people.search", None, {"company_domain": "x.com", "title": "CTO"})
     b = treg._key("treg.people.search", None, {"title": "CTO", "company_domain": "x.com"})
